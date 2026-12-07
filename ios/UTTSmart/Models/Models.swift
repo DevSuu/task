@@ -34,13 +34,7 @@ struct MobileUser: Codable, Identifiable {
     }
 
     var isAdmin: Bool {
-        (role ?? "").trim().lowercased() == "admin"
-    }
-}
-
-private extension String {
-    func trim() -> String {
-        trimmingCharacters(in: .whitespacesAndNewlines)
+        (role ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "admin"
     }
 }
 
@@ -254,12 +248,18 @@ struct MachineItem: Codable, Identifiable {
         max(0, maintenanceThresholdHours - runtimeHours)
     }
 
-    var sortedSpecs: [(key: String, value: String)] {
+    var sortedSpecs: [MachineSpecPair] {
         specifications
             .filter { $0.key != "imageUrl" && $0.key != "Ảnh minh họa" && !$0.value.isEmpty }
             .sorted { $0.key < $1.key }
-            .map { (key: $0.key, value: $0.value) }
+            .map { MachineSpecPair(key: $0.key, value: $0.value) }
     }
+}
+
+struct MachineSpecPair: Identifiable, Hashable {
+    var id: String { key }
+    let key: String
+    let value: String
 }
 
 struct BookingItem: Codable, Identifiable {

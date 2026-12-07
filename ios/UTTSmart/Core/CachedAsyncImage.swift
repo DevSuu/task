@@ -62,6 +62,7 @@ struct CachedAsyncImage: View {
         }
     }
 
+    @MainActor
     private func fetchImage() async {
         guard let url = resolvedURL else {
             didFail = true

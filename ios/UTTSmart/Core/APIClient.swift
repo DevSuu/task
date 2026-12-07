@@ -44,7 +44,71 @@ final class APIClient {
     func request<T: Decodable>(
         _ path: String,
         method: String = "GET",
-        body: Encodable? = nil,
+        baseURL: String,
+        token: String?
+    ) async throws -> T {
+        try await performRequest(
+            path,
+            method: method,
+            bodyData: nil,
+            baseURL: baseURL,
+            token: token
+        )
+    }
+
+    func request<T: Decodable, B: Encodable>(
+        _ path: String,
+        method: String = "POST",
+        body: B,
+        baseURL: String,
+        token: String?
+    ) async throws -> T {
+        let encoded = try JSONEncoder().encode(body)
+        return try await performRequest(
+            path,
+            method: method,
+            bodyData: encoded,
+            baseURL: baseURL,
+            token: token
+        )
+    }
+
+    func send(
+        _ path: String,
+        method: String = "POST",
+        baseURL: String,
+        token: String?
+    ) async throws {
+        let _: EmptyResponse = try await performRequest(
+            path,
+            method: method,
+            bodyData: nil,
+            baseURL: baseURL,
+            token: token
+        )
+    }
+
+    func send<B: Encodable>(
+        _ path: String,
+        method: String = "POST",
+        body: B,
+        baseURL: String,
+        token: String?
+    ) async throws {
+        let encoded = try JSONEncoder().encode(body)
+        let _: EmptyResponse = try await performRequest(
+            path,
+            method: method,
+            bodyData: encoded,
+            baseURL: baseURL,
+            token: token
+        )
+    }
+
+    private func performRequest<T: Decodable>(
+        _ path: String,
+        method: String,
+        bodyData: Data?,
         baseURL: String,
         token: String?
     ) async throws -> T {
@@ -67,9 +131,9 @@ final class APIClient {
             )
         }
 
-        if let body = body {
+        if let bodyData = bodyData {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONEncoder().encode(AnyEncodable(body))
+            req.httpBody = bodyData
         }
 
         let data: Data
@@ -105,34 +169,6 @@ final class APIClient {
         } catch {
             throw APIError.decodingError(error.localizedDescription)
         }
-    }
-
-    func send(
-        _ path: String,
-        method: String = "POST",
-        body: Encodable? = nil,
-        baseURL: String,
-        token: String?
-    ) async throws {
-        let _: EmptyResponse = try await request(
-            path,
-            method: method,
-            body: body,
-            baseURL: baseURL,
-            token: token
-        )
-    }
-}
-
-private struct AnyEncodable: Encodable {
-    private let encodeImpl: (Encoder) throws -> Void
-
-    init(_ wrapped: Encodable) {
-        self.encodeImpl = wrapped.encode
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try encodeImpl(encoder)
     }
 }
 

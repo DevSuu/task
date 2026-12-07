@@ -1,5 +1,11 @@
 import SwiftUI
 
+private struct EventDaySection: Identifiable {
+    var id: String { day }
+    let day: String
+    var items: [CalendarEventItem]
+}
+
 struct CalendarScheduleView: View {
     @EnvironmentObject var auth: AuthManager
 
@@ -13,7 +19,7 @@ struct CalendarScheduleView: View {
     private let eventsCacheKey = "calendar_events_cache"
     private let roomsCacheKey = "calendar_rooms_cache"
 
-    private var groupedEvents: [(day: String, items: [CalendarEventItem])] {
+    private var groupedEvents: [EventDaySection] {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "vi_VN")
         formatter.dateFormat = "EEEE, dd/MM/yyyy"
@@ -23,13 +29,13 @@ struct CalendarScheduleView: View {
             (DateFormatting.parse($1.startTime) ?? .distantFuture)
         }
 
-        var buckets: [(day: String, items: [CalendarEventItem])] = []
+        var buckets: [EventDaySection] = []
         for event in sorted {
             let label = DateFormatting.parse(event.startTime).map { formatter.string(from: $0).capitalized } ?? "Không rõ ngày"
             if let lastIdx = buckets.indices.last, buckets[lastIdx].day == label {
                 buckets[lastIdx].items.append(event)
             } else {
-                buckets.append((day: label, items: [event]))
+                buckets.append(EventDaySection(day: label, items: [event]))
             }
         }
         return buckets
@@ -114,7 +120,7 @@ struct CalendarScheduleView: View {
             }
         } else {
             List {
-                ForEach(groupedEvents, id: \.day) { section in
+                ForEach(groupedEvents) { section in
                     Section {
                         ForEach(section.items) { event in
                             eventCard(event)

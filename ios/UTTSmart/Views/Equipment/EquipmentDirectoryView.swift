@@ -255,10 +255,7 @@ struct EquipmentDirectoryView: View {
                                 } else if booking.status == "active" {
                                     Button("Trả máy") {
                                         Task {
-                                            await performBookingAction(
-                                                "/api/bookings/\(booking.id)/check-out",
-                                                body: CheckOutRequest(publicNote: "Hoàn thành ca từ ứng dụng iOS", consumablesUsed: "", issueReported: false)
-                                            )
+                                            await performCheckOut(bookingId: booking.id)
                                         }
                                     }
                                     .buttonStyle(.borderedProminent)
@@ -349,14 +346,34 @@ struct EquipmentDirectoryView: View {
         }
     }
 
-    private func performBookingAction(_ path: String, body: Encodable? = nil) async {
+    private func performBookingAction(_ path: String) async {
         guard let token = auth.token else { return }
         errorMessage = nil
         do {
             try await APIClient.shared.send(
                 path,
                 method: "POST",
-                body: body,
+                baseURL: auth.serverURL,
+                token: token
+            )
+            await loadEquipment()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func performCheckOut(bookingId: String) async {
+        guard let token = auth.token else { return }
+        errorMessage = nil
+        do {
+            try await APIClient.shared.send(
+                "/api/bookings/\(bookingId)/check-out",
+                method: "POST",
+                body: CheckOutRequest(
+                    publicNote: "Hoàn thành ca từ ứng dụng iOS",
+                    consumablesUsed: "",
+                    issueReported: false
+                ),
                 baseURL: auth.serverURL,
                 token: token
             )

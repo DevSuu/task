@@ -272,7 +272,7 @@ struct MachineDetailView: View {
                 .font(.headline)
                 .foregroundColor(AppTheme.textPrimary)
 
-            ForEach(machine.sortedSpecs, id: \.key) { pair in
+            ForEach(machine.sortedSpecs) { pair in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pair.key)
                         .font(.caption.weight(.bold))

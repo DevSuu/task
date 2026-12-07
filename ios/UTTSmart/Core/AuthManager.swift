@@ -19,7 +19,7 @@ final class AuthManager: ObservableObject {
         return true
     }
 
-    init() {
+    nonisolated init() {
         let savedURL = UserDefaults.standard.string(forKey: Self.serverURLDefaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.serverURL = (savedURL?.isEmpty == false) ? savedURL! : Self.defaultServerURL
