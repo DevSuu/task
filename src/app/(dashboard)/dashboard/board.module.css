@@ -1,0 +1,301 @@
+.boardContainer {
+  padding: 2rem;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.boardHeader {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.boardTitle {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.newTaskBtn {
+  background: linear-gradient(135deg, var(--eq-primary), var(--eq-primary-hover));
+  color: white;
+  border: none;
+  padding: 0.65rem 1.35rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.3);
+}
+
+.newTaskBtn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(249, 115, 22, 0.4);
+}
+
+.kanbanBoard {
+  display: flex;
+  gap: 1.5rem;
+  flex: 1;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+  background-color: var(--eq-panel-bg);
+  border-radius: 0.75rem;
+  border: 1px solid var(--eq-glass-border);
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 170px);
+  backdrop-filter: blur(var(--eq-glass-blur));
+  -webkit-backdrop-filter: blur(var(--eq-glass-blur));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.stackedPipeline {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  flex: 1;
+  min-width: 0;
+  height: calc(100dvh - 170px);
+}
+
+.columnHeader {
+  padding: 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--eq-glass-border);
+}
+
+.columnTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--eq-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.taskCount {
+  background-color: rgba(249, 115, 22, 0.15);
+  color: var(--eq-primary);
+  border: 1px solid rgba(249, 115, 22, 0.3);
+  padding: 0.25rem 0.65rem;
+  border-radius: 1rem;
+  font-size: 0.725rem;
+  font-weight: 700;
+}
+
+.taskList {
+  padding: 1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  flex: 1;
+}
+
+.taskCard {
+  background-color: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--eq-glass-border);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  cursor: grab;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.taskCard:hover {
+  border-color: var(--eq-border-hover);
+  box-shadow: 0 0 20px var(--eq-glow);
+  transform: translateY(-4px);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.taskCard:active {
+  cursor: grabbing;
+}
+
+.taskPoints {
+  font-size: 0.75rem;
+  font-weight: bold;
+  opacity: 0.8;
+}
+
+@media (max-width: 768px) {
+  .boardContainer {
+    padding: 0.75rem;
+    min-height: calc(100dvh - 140px);
+    overflow-x: hidden;
+  }
+
+  .kanbanBoard {
+    scroll-snap-type: x mandatory;
+    scroll-padding: 1rem;
+    gap: 1rem;
+  }
+
+  .kanbanBoard > div {
+    flex: 0 0 calc(100vw - 1.5rem) !important;
+    scroll-snap-align: center;
+  }
+
+  .boardHeader {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .boardHeader > div {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .boardHeader input,
+  .boardHeader select,
+  .filterInput {
+    font-size: 16px;
+  }
+
+  .boardTitle {
+    font-size: 1.35rem;
+  }
+
+  .column {
+    height: calc(100dvh - 215px) !important;
+    min-width: 0;
+  }
+
+  .stackedPipeline {
+    height: calc(100dvh - 215px) !important;
+  }
+
+  .columnHeader {
+    padding: 0.85rem;
+  }
+
+  .taskList {
+    padding: 0.75rem;
+  }
+
+  .taskCard {
+    padding: 0.85rem;
+  }
+}
+
+.disableSnap {
+  scroll-snap-type: none !important;
+}
+
+.taskTitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #f1f5f9;
+  margin-bottom: 0.5rem;
+}
+
+.taskDesc {
+  font-size: 0.8rem;
+  color: #94a3b8;
+  margin-bottom: 1rem;
+  line-height: 1.4;
+}
+
+.taskFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+}
+
+.assignee {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: white;
+}
+
+.taskMeta {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.emptyTask {
+  text-align: center;
+  color: #475569;
+  font-size: 0.875rem;
+  padding: 2rem 0;
+  border: 2px dashed rgba(255, 255, 255, 0.05);
+  border-radius: 0.5rem;
+}
+
+.sidebarWrapper {
+  width: 230px;
+  flex: 0 0 230px;
+  background: #0f111a;
+  border-right: 1px solid rgba(255,255,255,0.05);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.filterInput {
+  background: rgba(0,0,0,0.2);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: white;
+  padding: 0.4rem;
+  border-radius: 0.25rem;
+}
+
+.actionButton {
+  background: transparent;
+  color: #94a3b8;
+  border: 1px solid rgba(255,255,255,0.1);
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.aiSearchWrapper {
+  flex: 1;
+  display: flex;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  border-radius: 20px;
+  overflow: hidden;
+  min-width: 220px;
+}
+
+/* 📱 Progressive Web App (PWA) Standalone Display Mode Kanban Heights Overrides */
+@media (display-mode: standalone) {
+  .column {
+    height: calc(100dvh - 245px) !important;
+  }
+  .stackedPipeline {
+    height: calc(100dvh - 245px) !important;
+  }
+}

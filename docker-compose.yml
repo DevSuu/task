@@ -1,0 +1,17 @@
+# Chỉ Postgres (dev). App + Nginx + prod: dùng docker-compose.prod.yml
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: taskflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - taskflow_pgdata:/var/lib/postgresql/data 
+
+volumes:
+  taskflow_pgdata:

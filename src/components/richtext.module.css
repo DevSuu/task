@@ -1,0 +1,148 @@
+.editorWrapper {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.5rem;
+  background-color: rgba(0, 0, 0, 0.25);
+  color: white;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.2s ease;
+}
+
+.editorWrapper:focus-within {
+  border-color: rgba(249, 115, 22, 0.5);
+  box-shadow: 0 0 12px var(--eq-glow);
+  background-color: rgba(0, 0, 0, 0.35);
+}
+
+.readOnly {
+  border: none;
+  background-color: transparent;
+  padding: 0;
+}
+
+.readOnly:focus-within {
+  border: none;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+.toolbar {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: rgba(20, 22, 33, 0.5);
+}
+
+.toolbar button {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.toolbar button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+}
+
+.toolbar button.active {
+  background: rgba(249, 115, 22, 0.15);
+  color: var(--eq-primary);
+  border: 1px solid rgba(249, 115, 22, 0.3);
+}
+
+.content {
+  padding: 0.75rem;
+  min-height: 100px;
+}
+
+/* TipTap default focus ring removal */
+.content > div {
+  outline: none;
+  min-height: 100px;
+  cursor: text;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.editorWrapper.singleLine .content {
+  min-height: 0;
+  padding: 0.5rem 0.75rem;
+}
+
+.editorWrapper.singleLine .content > div {
+  min-height: 0;
+}
+
+.content > div p,
+.renderedContent p,
+.renderedCompact p {
+  margin: 0.4rem 0;
+}
+
+.content > div ul,
+.content > div ol,
+.renderedContent ul,
+.renderedContent ol,
+.renderedCompact ul,
+.renderedCompact ol {
+  margin: 0.5rem 0;
+  padding-inline-start: 1.25rem;
+}
+
+.content > div li,
+.renderedContent li,
+.renderedCompact li {
+  margin: 0.2rem 0;
+}
+
+.content > div li > p,
+.renderedContent li > p,
+.renderedCompact li > p {
+  margin: 0;
+}
+
+.renderedContent,
+.renderedCompact {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.renderedCompact ul,
+.renderedCompact ol {
+  padding-inline-start: 1rem;
+  margin: 0.35rem 0;
+}
+
+.mentionBadge {
+  color: var(--eq-primary) !important;
+  background-color: rgba(249, 115, 22, 0.12) !important;
+  border: 1px solid rgba(249, 115, 22, 0.25) !important;
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.3rem;
+  font-weight: 600;
+  box-decoration-break: clone;
+}
+
+@media (max-width: 768px) {
+  .toolbar {
+    overflow-x: auto;
+  }
+
+  .toolbar button {
+    min-height: 36px;
+    white-space: nowrap;
+  }
+
+  .content,
+  .content > div {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+}

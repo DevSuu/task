@@ -1,0 +1,72 @@
+# Production: domain hoặc IP LAN.
+# NEXTAUTH_URL phải trùng URL người dùng mở trên trình duyệt (gồm scheme, host, port).
+#
+# Cloudflare Zero Trust Tunnel (cloudflared trên Windows, cùng máy Docker Desktop):
+#   Public hostname → Type HTTP, URL: http://host.docker.internal:8080
+#   (service `web` = Nginx :80, map ra host EDGE_PUBLISH_PORT mặc định 8080)
+#
+# Ví dụ LAN trực tiếp app (bỏ qua Nginx): http://192.168.x.x:3005
+# Ví dụ LAN qua Nginx: http://192.168.x.x:8080
+#
+# Chạy: docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: taskflow
+    ports:
+      - "${TASKFLOW_DB_PORT:-5432}:5432"
+    volumes:
+      - taskflow_pgdata:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # Luôn dùng hostname service `db`, không dùng localhost của máy host (tránh bị .env dev ghi đè).
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/taskflow?schema=public
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3005}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      NODE_ENV: production
+      PVC_UPLOAD_DIR: /app/uploads/pvc
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@i4t.pro.vn}
+      # NextAuth sau Nginx + Cloudflare: tin header forwarded host/proto
+      AUTH_TRUST_HOST: "true"
+      
+      # Mailer SMTP Configuration
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    depends_on:
+      - db
+    ports:
+      - "${APP_PUBLISH_PORT:-3005}:3000"
+    volumes:
+      - ./uploads/pvc:/app/uploads/pvc
+      - ./uploads/tasks:/app/uploads/tasks
+
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "${EDGE_PUBLISH_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  taskflow_pgdata:

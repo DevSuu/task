@@ -1,0 +1,513 @@
+/* =============================================
+   CALENDAR — LAYOUT
+   ============================================= */
+.calendarContainer {
+  padding: 2rem;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  background-color: var(--eq-bg);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.controlsGroup {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  color: #94a3b8;
+  font-size: 0.9rem;
+  margin-top: 0.25rem;
+}
+
+.subtitle strong {
+  color: var(--eq-primary);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--eq-glass-border);
+}
+
+.navBtn {
+  background: transparent;
+  color: #cbd5e1;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.5rem;
+  transition: all 0.2s;
+}
+
+.navBtn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+}
+
+.currentMonth {
+  font-weight: 700;
+  color: white;
+  min-width: 130px;
+  text-align: center;
+}
+
+/* =============================================
+   MONTH VIEW
+   ============================================= */
+.monthOuter {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--eq-glass-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.monthDayHeaders {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: rgba(20, 22, 33, 0.5);
+  border-bottom: 1px solid var(--eq-glass-border);
+}
+
+.monthDayHeader {
+  padding: 0.6rem 0;
+  text-align: center;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+}
+
+.monthBody {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  flex: 1;
+  gap: 1px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.monthEmpty {
+  background: var(--eq-bg);
+}
+
+.monthCell {
+  background: var(--eq-panel-bg);
+  min-height: 100px;
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.monthCell:hover {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 10px var(--eq-glow);
+}
+
+.monthToday {
+  background: rgba(249, 115, 22, 0.08) !important;
+  outline: 1px solid rgba(249, 115, 22, 0.3) !important;
+  outline-offset: -1px;
+}
+
+.monthNum {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #94a3b8;
+  align-self: flex-end;
+  margin-bottom: 0.3rem;
+  font-family: var(--eq-font-mono);
+}
+
+.monthNumToday {
+  background: var(--eq-primary);
+  color: white;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.monthPill {
+  font-size: 0.68rem;
+  color: #dde8f8;
+  padding: 2px 5px;
+  border-radius: 4px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.monthMore {
+  font-size: 0.65rem;
+  color: #64748b;
+  padding: 1px 4px;
+  margin-top: 1px;
+}
+
+/* Desktop: show pill labels */
+.monthTasksDesktop {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mobile: only show dot count badge */
+.monthTasksMobile {
+  display: none;
+}
+
+.monthDot {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: white;
+  padding: 1px 5px;
+  border-radius: 10px;
+  display: inline-block;
+}
+
+/* =============================================
+   WEEK VIEW  — shared between mobile & desktop
+   ============================================= */
+.weekSwiper {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  flex: 1;
+}
+
+.weekCard {
+  background: var(--eq-panel-bg);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--eq-glass-border);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.weekCardToday {
+  background: rgba(249, 115, 22, 0.08) !important;
+  border-color: rgba(249, 115, 22, 0.3) !important;
+}
+
+.weekCardHeader {
+  text-align: center;
+  padding: 0.6rem 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--eq-glass-border);
+  background: rgba(0,0,0,0.2);
+}
+
+.weekCardWeekday {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.05em;
+}
+
+.weekCardToday .weekCardWeekday {
+  color: #fb923c;
+}
+
+.weekCardDayNum {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-top: 2px;
+  font-family: var(--eq-font-mono);
+}
+
+.weekCardDayNumToday {
+  background: var(--eq-primary);
+  color: white;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  margin: 4px auto 0;
+  font-size: 1rem;
+}
+
+.weekCardBody {
+  flex: 1;
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-y: auto;
+}
+
+.weekCardEmpty {
+  font-size: 0.7rem;
+  color: #334155;
+  font-style: italic;
+  text-align: center;
+  margin-top: 0.5rem;
+}
+
+.weekEventPill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  color: white;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.weekTaskPill {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  color: #e2e8f0;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.weekPillText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.weekTaskStatus {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+/* Legacy — still used by day view */
+.taskBadge {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.7rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taskTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taskAssignee {
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.Pending {
+  background: rgba(100, 116, 139, 0.2);
+  color: #cbd5e1;
+  border-left: 2px solid #64748b;
+}
+
+.InProgress {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fdba74;
+  border-left: 2px solid #f97316;
+}
+
+.Review {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border-left: 2px solid #f59e0b;
+}
+
+.Done {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+.DoneLate {
+  background: rgba(168, 85, 247, 0.2);
+  color: #d8b4fe;
+  border: 1px dashed rgba(168, 85, 247, 0.5);
+}
+
+/* =============================================
+   MOBILE OVERRIDES  ≤ 768px
+   ============================================= */
+@media (max-width: 768px) {
+  .calendarContainer {
+    padding: 0.75rem 0.5rem;
+    width: 100%;
+    box-sizing: border-box;
+    overflow-x: hidden;
+    min-height: calc(100dvh - 140px);
+  }
+
+  /* --- Header --- */
+  .header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .title {
+    font-size: 1.3rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    line-height: 1.25;
+  }
+
+  .controlsGroup {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.5rem;
+    margin-left: 0;
+  }
+
+  .controls {
+    width: 100%;
+    justify-content: space-between;
+    box-sizing: border-box;
+    overflow: hidden;
+    gap: 0.35rem;
+  }
+
+  .controls button {
+    min-height: 40px;
+  }
+
+  .currentMonth {
+    min-width: 0;
+    max-width: 52vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* --- MONTH VIEW — compact grid on mobile --- */
+  .monthOuter {
+    flex: none;
+    height: auto;
+  }
+
+  .monthCell {
+    min-height: 44px;
+    padding: 4px 2px 2px;
+  }
+
+  .monthNum {
+    font-size: 0.75rem;
+    align-self: center;
+  }
+
+  .monthNumToday {
+    font-size: 0.7rem;
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+  }
+
+  /* On mobile: hide desktop pills, show dot badge */
+  .monthTasksDesktop {
+    display: none;
+  }
+
+  .monthTasksMobile {
+    display: flex;
+    justify-content: center;
+    margin-top: 2px;
+  }
+
+  /* --- WEEK VIEW — horizontal snap carousel --- */
+  .weekSwiper {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px;
+    padding-bottom: 8px;
+    /* remove grid sizing */
+    grid-template-columns: unset;
+    flex: none;
+  }
+
+  .weekCard {
+    flex: 0 0 80vw;     /* show one card, hint at next */
+    scroll-snap-align: center;
+    min-height: 55vh;
+    max-height: 65vh;
+  }
+
+  .weekCardHeader {
+    padding: 0.75rem 0.5rem;
+  }
+
+  .weekCardWeekday {
+    font-size: 0.75rem;
+  }
+
+  .weekCardDayNum {
+    font-size: 1.4rem;
+  }
+
+  .weekCardDayNumToday {
+    width: 36px;
+    height: 36px;
+    line-height: 36px;
+    font-size: 1.2rem;
+  }
+
+  .weekEventPill,
+  .weekTaskPill {
+    font-size: 0.8rem;
+    padding: 6px 8px;
+  }
+
+  .weekTaskStatus {
+    font-size: 0.85rem;
+  }
+}
