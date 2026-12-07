@@ -33,7 +33,9 @@ final class APIClient {
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.httpShouldHandleCookies = false
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.httpCookieStorage = nil
         config.timeoutIntervalForRequest = 25
         config.timeoutIntervalForResource = 45
         return URLSession(configuration: config)
@@ -120,6 +122,7 @@ final class APIClient {
 
         var req = URLRequest(url: url)
         req.httpMethod = method
+        req.httpShouldHandleCookies = false
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue(cleanBase, forHTTPHeaderField: "Origin")
 
