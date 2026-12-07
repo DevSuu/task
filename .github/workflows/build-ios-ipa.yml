@@ -21,7 +21,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
 
       - name: Generate Xcode project from project.yml
         working-directory: ios
@@ -30,28 +33,39 @@ jobs:
       - name: Build arm64 Unsigned Release App
         working-directory: ios
         run: |
-          set -o pipefail
+          set +e
           xcodebuild clean build \
             -project UTTSmart.xcodeproj \
             -scheme UTTSmart \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
+            -derivedDataPath "$PWD/build" \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos"
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            2>&1 | tee xcodebuild.log
+          BUILD_EXIT=${PIPESTATUS[0]}
+          set -e
+          if [ "$BUILD_EXIT" -ne 0 ]; then
+            grep -E "error:|fatal error:|BUILD FAILED" xcodebuild.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$BUILD_EXIT"
+          fi
 
       - name: Package Payload and Export Unsigned IPA
         working-directory: ios
         run: |
           rm -rf build/Payload dist
           mkdir -p build/Payload dist
-          APP_PATH="build/Release-iphoneos/UTTSmart.app"
+          APP_PATH="build/Build/Products/Release-iphoneos/UTTSmart.app"
           if [ ! -d "$APP_PATH" ]; then
-            echo "Build failed: UTTSmart.app not found at $APP_PATH"
+            echo "::error::Build failed: UTTSmart.app not found at $APP_PATH"
+            find build -maxdepth 5 -name "*.app" || true
             exit 1
           fi
           cp -R "$APP_PATH" build/Payload/UTTSmart.app

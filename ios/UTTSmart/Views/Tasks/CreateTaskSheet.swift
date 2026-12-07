@@ -44,7 +44,7 @@ struct CreateTaskSheet: View {
 
                 if !members.isEmpty {
                     Section("Phân công nhân sự") {
-                        ForEach(members.prefix(30)) { member in
+                        ForEach(Array(members.prefix(30))) { member in
                             Button {
                                 if selectedAssigneeIds.contains(member.id) {
                                     selectedAssigneeIds.remove(member.id)

@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 
-@MainActor
 final class AuthManager: ObservableObject {
     private static let tokenAccount = "jwt_session_token"
     private static let userCacheKey = "auth_current_user"
@@ -19,7 +18,7 @@ final class AuthManager: ObservableObject {
         return true
     }
 
-    nonisolated init() {
+    init() {
         let savedURL = UserDefaults.standard.string(forKey: Self.serverURLDefaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.serverURL = (savedURL?.isEmpty == false) ? savedURL! : Self.defaultServerURL
@@ -27,6 +26,7 @@ final class AuthManager: ObservableObject {
         self.currentUser = DiskCache.load(MobileUser.self, key: Self.userCacheKey)
     }
 
+    @MainActor
     func updateServerURL(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -37,6 +37,7 @@ final class AuthManager: ObservableObject {
         UserDefaults.standard.set(normalized, forKey: Self.serverURLDefaultsKey)
     }
 
+    @MainActor
     func signIn(email: String, password: String) async {
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !cleanEmail.isEmpty, !password.isEmpty else {
@@ -66,6 +67,7 @@ final class AuthManager: ObservableObject {
         }
     }
 
+    @MainActor
     func refreshSessionIfNeeded() async {
         guard let token = token, !token.isEmpty else { return }
         do {
@@ -84,6 +86,7 @@ final class AuthManager: ObservableObject {
         }
     }
 
+    @MainActor
     func signOut() {
         token = nil
         currentUser = nil
