@@ -1,0 +1,81 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project from project.yml
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build arm64 Unsigned Release App
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild clean build \
+            -project UTTSmart.xcodeproj \
+            -scheme UTTSmart \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos"
+
+      - name: Package Payload and Export Unsigned IPA
+        working-directory: ios
+        run: |
+          rm -rf build/Payload dist
+          mkdir -p build/Payload dist
+          APP_PATH="build/Release-iphoneos/UTTSmart.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Build failed: UTTSmart.app not found at $APP_PATH"
+            exit 1
+          fi
+          cp -R "$APP_PATH" build/Payload/UTTSmart.app
+          codesign --force --deep --sign - --timestamp=none build/Payload/UTTSmart.app || true
+          (cd build && zip -qry ../dist/UTT-Smart-Unsigned.ipa Payload)
+          ls -lh dist/UTT-Smart-Unsigned.ipa
+
+      - name: Upload Build Artifact (Backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: UTT-Smart-Unsigned-IPA
+          path: ios/dist/UTT-Smart-Unsigned.ipa
+
+      - name: Publish Direct Download Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v1.0.${{ github.run_number }}
+          name: UTT-Smart iOS v1.0.${{ github.run_number }} (Unsigned IPA)
+          body: |
+            Bản build tự động iOS Native (SwiftUI, arm64, Unsigned `.ipa`) từ commit `${{ github.sha }}`.
+
+            ### Cách cài đặt lên iPhone:
+            1. Mở link Release này bằng **Safari** trên iPhone.
+            2. Chạm trực tiếp vào file **`UTT-Smart-Unsigned.ipa`** để tải về Tệp (Files).
+            3. Mở bằng **ESign / Feather / Scarlet / GBox / TrollStore** để ký và cài đặt.
+          files: ios/dist/UTT-Smart-Unsigned.ipa
+          make_latest: true

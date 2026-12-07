@@ -67,3 +67,10 @@ next-env.d.ts
 /read-db.ts
 /temp-search-cal.js
 /test-email.js
+
+# iOS XcodeGen generated project & build artifacts
+/ios/*.xcodeproj
+/ios/*.xcworkspace
+/ios/build
+/ios/dist
+/ios/DerivedData

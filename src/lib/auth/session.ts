@@ -1,12 +1,34 @@
 import { getServerSession } from "next-auth/next";
+import { decode } from "next-auth/jwt";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { Profile, UserRole } from "@/lib/types";
 
 export async function getCurrentUser(request?: Request): Promise<Profile | null> {
   const session = await getServerSession(authOptions);
-  
-  if (!session?.user?.email) {
+  let resolvedEmail = session?.user?.email?.toLowerCase() ?? null;
+
+  if (!resolvedEmail && request) {
+    const authHeader = request.headers.get("authorization") || "";
+    if (authHeader.startsWith("Bearer ") && process.env.NEXTAUTH_SECRET) {
+      const bearerToken = authHeader.slice(7).trim();
+      if (bearerToken) {
+        try {
+          const decoded = await decode({
+            token: bearerToken,
+            secret: process.env.NEXTAUTH_SECRET,
+          });
+          if (typeof decoded?.email === "string" && decoded.email) {
+            resolvedEmail = decoded.email.toLowerCase();
+          }
+        } catch {
+          resolvedEmail = null;
+        }
+      }
+    }
+  }
+
+  if (!resolvedEmail) {
     // Local dev fixture fallback (only when explicitly enabled via ALLOW_FIXTURE_AUTH="true")
     if (process.env.NODE_ENV !== "production" && process.env.ALLOW_FIXTURE_AUTH === "true") {
       const firstUser = await prisma.user.findFirst({
@@ -58,7 +80,7 @@ export async function getCurrentUser(request?: Request): Promise<Profile | null>
   }
 
   const user = await prisma.user.findUnique({
-    where: { email: session.user.email.toLowerCase() },
+    where: { email: resolvedEmail },
     include: { orgUnit: true }
   });
 

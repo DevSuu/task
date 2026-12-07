@@ -35,8 +35,24 @@ export async function POST(request: Request) {
 
   try {
     const actor = await requireCurrentUser(request);
-    const form = await request.formData();
-    const payload = bookingSchema.parse(Object.fromEntries(form));
+    const contentType = request.headers.get("content-type") || "";
+    let rawPayload: Record<string, unknown> = {};
+    if (contentType.includes("application/json")) {
+      const jsonBody = await request.json().catch(() => ({}));
+      rawPayload = {
+        ...jsonBody,
+        consumablesConfirmed:
+          jsonBody?.consumablesConfirmed === true ? "on" : jsonBody?.consumablesConfirmed,
+        trainingAcknowledged:
+          jsonBody?.trainingAcknowledged === true ? "on" : jsonBody?.trainingAcknowledged,
+        notificationAcknowledged:
+          jsonBody?.notificationAcknowledged === true ? "on" : jsonBody?.notificationAcknowledged,
+      };
+    } else {
+      const form = await request.formData();
+      rawPayload = Object.fromEntries(form);
+    }
+    const payload = bookingSchema.parse(rawPayload);
     const data = await getDashboardData();
     const machine = data.machines.find((candidate) => candidate.id === payload.machineId);
 

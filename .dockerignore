@@ -20,3 +20,5 @@ prisma_backup_before_upgrade
 uploads_backup_before_upgrade
 uploads
 backup_db_before_upgrade.sql
+ios
+.github

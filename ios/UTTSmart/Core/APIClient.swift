@@ -1,0 +1,142 @@
+import Foundation
+
+enum APIError: LocalizedError {
+    case invalidURL
+    case unauthorized
+    case serverError(String)
+    case decodingError(String)
+    case networkError(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            return "Địa chỉ máy chủ không hợp lệ."
+        case .unauthorized:
+            return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+        case .serverError(let msg):
+            return msg
+        case .decodingError(let msg):
+            return "Lỗi xử lý dữ liệu: \(msg)"
+        case .networkError(let msg):
+            return "Lỗi kết nối mạng: \(msg)"
+        }
+    }
+}
+
+private struct ErrorEnvelope: Decodable {
+    let error: String?
+    let message: String?
+}
+
+final class APIClient {
+    static let shared = APIClient()
+
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.httpShouldHandleCookies = false
+        config.timeoutIntervalForRequest = 25
+        config.timeoutIntervalForResource = 45
+        return URLSession(configuration: config)
+    }()
+
+    private init() {}
+
+    func request<T: Decodable>(
+        _ path: String,
+        method: String = "GET",
+        body: Encodable? = nil,
+        baseURL: String,
+        token: String?
+    ) async throws -> T {
+        let cleanBase = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
+        let cleanPath = path.hasPrefix("/") ? path : "/\(path)"
+        guard let url = URL(string: "\(cleanBase)\(cleanPath)") else {
+            throw APIError.invalidURL
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue(cleanBase, forHTTPHeaderField: "Origin")
+
+        if let token = token, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue(
+                "__Secure-next-auth.session-token=\(token); next-auth.session-token=\(token)",
+                forHTTPHeaderField: "Cookie"
+            )
+        }
+
+        if let body = body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONEncoder().encode(AnyEncodable(body))
+        }
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch {
+            throw APIError.networkError(error.localizedDescription)
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.networkError("Phản hồi máy chủ không hợp lệ.")
+        }
+
+        if http.statusCode == 401 {
+            if let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data),
+               let msg = envelope.error ?? envelope.message {
+                throw APIError.serverError(msg)
+            }
+            throw APIError.unauthorized
+        }
+
+        if !(200...299).contains(http.statusCode) {
+            if let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data),
+               let msg = envelope.error ?? envelope.message {
+                throw APIError.serverError(msg)
+            }
+            throw APIError.serverError("Máy chủ trả về lỗi HTTP \(http.statusCode).")
+        }
+
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError.decodingError(error.localizedDescription)
+        }
+    }
+
+    func send(
+        _ path: String,
+        method: String = "POST",
+        body: Encodable? = nil,
+        baseURL: String,
+        token: String?
+    ) async throws {
+        let _: EmptyResponse = try await request(
+            path,
+            method: method,
+            body: body,
+            baseURL: baseURL,
+            token: token
+        )
+    }
+}
+
+private struct AnyEncodable: Encodable {
+    private let encodeImpl: (Encoder) throws -> Void
+
+    init(_ wrapped: Encodable) {
+        self.encodeImpl = wrapped.encode
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try encodeImpl(encoder)
+    }
+}
+
+struct EmptyResponse: Decodable {
+    init() {}
+    init(from decoder: Decoder) throws {}
+}

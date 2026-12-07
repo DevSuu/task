@@ -1,3 +1,4 @@
+import { decode } from "next-auth/jwt";
 import { withAuth } from "next-auth/middleware";
 import { NextFetchEvent, NextRequest, NextResponse } from "next/server";
 
@@ -13,17 +14,35 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
     return new NextResponse(null, { status: 404 });
   }
 
+  const bearerHeader = req.headers.get("authorization") || "";
+  const bearerToken = bearerHeader.startsWith("Bearer ") ? bearerHeader.slice(7).trim() : "";
+
   const hasSecureToken = req.cookies.has("__Secure-next-auth.session-token");
   const cookieName = hasSecureToken ? "__Secure-next-auth.session-token" : "next-auth.session-token";
 
   const authMiddleware = withAuth(
-    function middleware() {
+    function middleware(authedReq) {
+      if (
+        bearerToken &&
+        !authedReq.cookies.has("__Secure-next-auth.session-token") &&
+        !authedReq.cookies.has("next-auth.session-token")
+      ) {
+        const requestHeaders = new Headers(authedReq.headers);
+        const existingCookie = requestHeaders.get("cookie");
+        const authCookies = `__Secure-next-auth.session-token=${bearerToken}; next-auth.session-token=${bearerToken}`;
+        requestHeaders.set("cookie", existingCookie ? `${existingCookie}; ${authCookies}` : authCookies);
+        return NextResponse.next({
+          request: {
+            headers: requestHeaders,
+          },
+        });
+      }
       return NextResponse.next();
     },
     {
       callbacks: {
-        authorized: ({ req, token }) => {
-          const path = req.nextUrl.pathname;
+        authorized: async ({ req: authReq, token }) => {
+          const path = authReq.nextUrl.pathname;
           if (
             path.startsWith("/utt-logo") ||
             path.startsWith("/logo-") ||
@@ -37,7 +56,19 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
           ) {
             return true;
           }
-          return !!token;
+          if (token) return true;
+          if (bearerToken && process.env.NEXTAUTH_SECRET) {
+            try {
+              const decoded = await decode({
+                token: bearerToken,
+                secret: process.env.NEXTAUTH_SECRET,
+              });
+              return Boolean(decoded);
+            } catch {
+              return false;
+            }
+          }
+          return false;
         },
       },
       cookies: {
@@ -56,6 +87,6 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
 
 export const config = {
   matcher: [
-    "/((?!login|register|forgot-password|reset-password|_next/static|_next/image|favicon.ico|api/auth|api/orgs|api/calendar/ics|manifest.json|sw.js|apple-touch-icon.png|equipment-images/.*|utt-logo.*|logo-.*|icon-.*|.*\\.svg|.*\\.ico|.*\\.png|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)",
+    "/((?!login|register|forgot-password|reset-password|_next/static|_next/image|favicon.ico|api/auth|api/mobile/auth|api/orgs|api/calendar/ics|manifest.json|sw.js|apple-touch-icon.png|equipment-images/.*|utt-logo.*|logo-.*|icon-.*|.*\\.svg|.*\\.ico|.*\\.png|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)",
   ],
 };

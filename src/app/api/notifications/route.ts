@@ -9,10 +9,14 @@ export async function GET(request: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
+    const url = new URL(request.url);
+    const limitParam = url.searchParams.get("limit");
+    const take = Math.min(50, Math.max(1, parseInt(limitParam || "10", 10) || 10));
+
     const notifications = await prisma.notification.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take,
     });
 
     return NextResponse.json(notifications);
@@ -27,6 +31,13 @@ export async function PATCH(request: Request) {
 
   try {
     const body = await request.json();
+    if (body.markAllRead === true) {
+      await prisma.notification.updateMany({
+        where: { userId: session.user.id, isRead: false },
+        data: { isRead: true },
+      });
+      return NextResponse.json({ success: true });
+    }
     if (body.id) {
        const result = await prisma.notification.updateMany({
          where: { id: body.id, userId: session.user.id },
