@@ -81,6 +81,7 @@ export interface SimTask {
   pendingDueDate?: string | null;
   qaNotes?: string | null;
   creatorId?: string | null;
+  creator?: SimSimpleUser | null;
   assignee?: SimSimpleUser | null;
   assignees?: SimSimpleUser[] | null;
   assigneeGroups?: SimOrgUnit[] | null;

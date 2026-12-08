@@ -3,6 +3,7 @@
 import {
   Archive,
   ArrowRight,
+  AtSign,
   ChevronDown,
   Clock,
   FolderKanban,
@@ -16,12 +17,76 @@ import {
   Square,
   Target,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { fmtDate, fmtDateTime, isPrivilegedRole, simRequest, simUploadMultipart, stripHtml } from "./api";
 import styles from "./iphone-simulator.module.css";
+import {
+  applyMentionSelection,
+  extractActiveMentionQuery,
+  MobileMentionCandidate,
+  normalizeViSearch,
+  parseHtmlWithMentions,
+  serializeMobileMentionsToHtml,
+} from "./mention-utils";
 import { SimApiTraceItem, SimBoard, SimOrgUnit, SimSimpleUser, SimTask, SimTrashTask, SimUser } from "./types";
+
+function MentionRichText({ html }: { html?: string | null }) {
+  const segments = parseHtmlWithMentions(html);
+  if (segments.length === 0) return null;
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.type === "mention" ? (
+          <span key={idx} className={styles.mentionInlineBadge}>
+            {seg.label}
+          </span>
+        ) : (
+          <React.Fragment key={idx}>{seg.value}</React.Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+function MentionSuggestBar({
+  text,
+  candidates,
+  onPick,
+}: {
+  text: string;
+  candidates: MobileMentionCandidate[];
+  onPick: (nextText: string, cand: MobileMentionCandidate) => void;
+}) {
+  const active = extractActiveMentionQuery(text);
+  if (!active) return null;
+  const q = normalizeViSearch(active.query);
+  const matches = candidates
+    .filter((c) => !q || normalizeViSearch(c.name).includes(q))
+    .slice(0, 8);
+  if (matches.length === 0) return null;
+
+  return (
+    <div className={styles.mentionPopup}>
+      <div style={{ fontSize: 10, color: "#94a3b8", padding: "2px 4px", fontWeight: 700 }}>
+        Chạm để tag thành viên / đơn vị:
+      </div>
+      {matches.map((cand) => (
+        <button
+          key={`${cand.isGroup ? "g" : "u"}-${cand.id}`}
+          type="button"
+          className={styles.mentionOption}
+          onClick={() => onPick(applyMentionSelection(text, active.triggerIndex, cand), cand)}
+        >
+          <span>{cand.isGroup ? `🏢 Tag ${cand.name}` : `@ ${cand.name}`}</span>
+          <span style={{ fontSize: 10, color: "#38bdf8" }}>{cand.isGroup ? "Đơn vị" : "Thành viên"}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const STAGES: { key: string; label: string; color: string }[] = [
   { key: "Pending", label: "Cần làm", color: "#38bdf8" },
@@ -87,6 +152,8 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
   const [boards, setBoards] = useState<SimBoard[]>([]);
   const [members, setMembers] = useState<SimSimpleUser[]>([]);
   const [orgs, setOrgs] = useState<SimOrgUnit[]>([]);
+  const [mentionUsers, setMentionUsers] = useState<{ id: string; name: string }[]>([]);
+  const [mentionOrgs, setMentionOrgs] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,7 +168,16 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
   const [detailTask, setDetailTask] = useState<SimTask | null>(null);
   const [detailTab, setDetailTab] = useState<"overview" | "comments" | "files">("overview");
   const [commentDraft, setCommentDraft] = useState("");
+  const [commentMentions, setCommentMentions] = useState<MobileMentionCandidate[]>([]);
   const [subtaskDraft, setSubtaskDraft] = useState("");
+  const [subtaskMentions, setSubtaskMentions] = useState<MobileMentionCandidate[]>([]);
+  const [subtaskAssigneeId, setSubtaskAssigneeId] = useState("");
+  const [isEditingDesc, setIsEditingDesc] = useState(false);
+  const [descDraft, setDescDraft] = useState("");
+  const [descMentions, setDescMentions] = useState<MobileMentionCandidate[]>([]);
+  const [showAssigneeSheet, setShowAssigneeSheet] = useState(false);
+  const [editAssigneeIds, setEditAssigneeIds] = useState<string[]>([]);
+  const [editGroupIds, setEditGroupIds] = useState<string[]>([]);
   const [extDate, setExtDate] = useState("");
   const [showExtForm, setShowExtForm] = useState(false);
 
@@ -111,6 +187,7 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
 
   const [cTitle, setCTitle] = useState("");
   const [cDesc, setCDesc] = useState("");
+  const [cDescMentions, setCDescMentions] = useState<MobileMentionCandidate[]>([]);
   const [cType, setCType] = useState("KPI");
   const [cPrio, setCPrio] = useState("Medium");
   const [cHours, setCHours] = useState("2");
@@ -134,21 +211,62 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const [taskList, boardList, dir] = await Promise.all([
+      const [taskList, boardList, dir, mUsers, mOrgs] = await Promise.all([
         simRequest<SimTask[]>(`/api/tasks?context=board&archived=${showArchived ? "true" : "false"}`, { token, onTrace }),
         simRequest<SimBoard[]>("/api/boards", { token, onTrace }),
         simRequest<{ members: SimSimpleUser[]; orgs: SimOrgUnit[] }>("/api/directory", { token, onTrace }),
+        simRequest<{ id: string; name: string }[]>("/api/users?scope=mention", { token, onTrace }).catch(() => []),
+        simRequest<{ id: string; name: string }[]>("/api/orgs?scope=mention", { token, onTrace }).catch(() => []),
       ]);
       setTasks(Array.isArray(taskList) ? taskList : []);
       setBoards(Array.isArray(boardList) ? boardList : []);
       setMembers(dir.members || []);
       setOrgs(dir.orgs || []);
+      setMentionUsers(Array.isArray(mUsers) ? mUsers : []);
+      setMentionOrgs(Array.isArray(mOrgs) ? mOrgs : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Lỗi tải công việc");
     } finally {
       setLoading(false);
     }
   }, [token, showArchived, onTrace]);
+
+  const baseMentionCandidates = useMemo<MobileMentionCandidate[]>(() => {
+    const out: MobileMentionCandidate[] = [];
+    const seen = new Set<string>();
+    const push = (id: string, name?: string | null, isGroup = false) => {
+      if (!id || !name || seen.has(`${isGroup ? "g" : "u"}-${id}`)) return;
+      seen.add(`${isGroup ? "g" : "u"}-${id}`);
+      out.push({ id, name: name.trim(), isGroup });
+    };
+    mentionOrgs.forEach((o) => push(o.id, o.name, true));
+    orgs.forEach((o) => push(o.id, o.name, true));
+    mentionUsers.forEach((u) => {
+      if (u.id !== currentUser.id) push(u.id, u.name, false);
+    });
+    members.forEach((m) => {
+      if (m.id !== currentUser.id) push(m.id, m.name || m.email, false);
+    });
+    return out;
+  }, [mentionOrgs, orgs, mentionUsers, members, currentUser.id]);
+
+  const taskMentionCandidates = useMemo<MobileMentionCandidate[]>(() => {
+    const out = [...baseMentionCandidates];
+    const seen = new Set(out.map((c) => `${c.isGroup ? "g" : "u"}-${c.id}`));
+    const push = (id?: string | null, name?: string | null, isGroup = false) => {
+      if (!id || !name || seen.has(`${isGroup ? "g" : "u"}-${id}`)) return;
+      seen.add(`${isGroup ? "g" : "u"}-${id}`);
+      out.unshift({ id, name: name.trim(), isGroup });
+    };
+    if (detailTask?.creator?.id && detailTask.creator.id !== currentUser.id) {
+      push(detailTask.creator.id, detailTask.creator.name || detailTask.creator.email, false);
+    }
+    (detailTask?.assignees || []).forEach((a) => {
+      if (a.id !== currentUser.id) push(a.id, a.name || a.email, false);
+    });
+    (detailTask?.assigneeGroups || []).forEach((g) => push(g.id, g.name, true));
+    return out;
+  }, [baseMentionCandidates, detailTask, currentUser.id]);
 
   useEffect(() => {
     void loadAll();
@@ -205,6 +323,10 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
         simRequest<SimTask["attachments"]>(`/api/tasks/${id}/attachments?context=board`, { token, onTrace }),
       ]);
       setDetailTab("overview");
+      setIsEditingDesc(false);
+      setCommentMentions([]);
+      setSubtaskMentions([]);
+      setDescMentions([]);
       setDetailTask({
         ...full,
         subtasks: Array.isArray(subtasks) ? subtasks : [],
@@ -236,12 +358,13 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cTitle.trim()) return;
+    const serializedDesc = cDesc.trim() ? serializeMobileMentionsToHtml(cDesc, cDescMentions) : undefined;
     await simRequest("/api/tasks", {
       method: "POST",
       token,
       body: {
         title: cTitle.trim(),
-        description: cDesc.trim() || undefined,
+        description: serializedDesc,
         status: "Pending",
         taskType: cType,
         priority: cPrio,
@@ -256,6 +379,7 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
     });
     setCTitle("");
     setCDesc("");
+    setCDescMentions([]);
     setCAssignees([]);
     setCOrgIds([]);
     setSheet(null);
@@ -645,38 +769,158 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
                 </div>
               )}
 
-              {detailTask.description && (
-                <div className={styles.card}>
-                  <strong style={{ fontSize: 12, color: "#38bdf8" }}>Mô tả nhiệm vụ</strong>
-                  <div style={{ fontSize: 13, color: "#cbd5e1", lineHeight: 1.45 }}>{stripHtml(detailTask.description)}</div>
+              <div className={styles.card}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <strong style={{ fontSize: 12, color: "#38bdf8" }}>Phụ trách & Đơn vị phối hợp</strong>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    style={{ minHeight: 30, padding: "4px 9px", fontSize: 11, color: "#7dd3fc" }}
+                    onClick={() => {
+                      setEditAssigneeIds((detailTask.assignees || []).map((a) => a.id));
+                      setEditGroupIds((detailTask.assigneeGroups || []).map((g) => g.id));
+                      setShowAssigneeSheet(true);
+                    }}
+                  >
+                    <UserPlus size={12} />
+                    <span>Gắn người / đơn vị</span>
+                  </button>
                 </div>
-              )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {(detailTask.assignees || []).map((a) => (
+                    <span key={a.id} className={styles.pill} style={{ background: "rgba(56,189,248,0.16)", color: "#7dd3fc" }}>
+                      @{a.name || a.email}
+                    </span>
+                  ))}
+                  {(detailTask.assigneeGroups || []).map((g) => (
+                    <span key={g.id} className={styles.pill} style={{ background: "rgba(168,85,247,0.18)", color: "#d8b4fe" }}>
+                      🏢 {g.name}
+                    </span>
+                  ))}
+                  {(detailTask.assignees || []).length === 0 && (detailTask.assigneeGroups || []).length === 0 && (
+                    <span style={{ fontSize: 12, color: "#94a3b8" }}>Chưa gắn người thực hiện.</span>
+                  )}
+                </div>
+              </div>
+
+              <div className={styles.card}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <strong style={{ fontSize: 12, color: "#38bdf8" }}>Mô tả nhiệm vụ</strong>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    style={{ minHeight: 28, padding: "3px 8px", fontSize: 11 }}
+                    onClick={() => {
+                      if (!isEditingDesc) {
+                        setDescDraft(stripHtml(detailTask.description));
+                        setDescMentions([]);
+                      }
+                      setIsEditingDesc((v) => !v);
+                    }}
+                  >
+                    {isEditingDesc ? "Hủy" : "Sửa & @tag"}
+                  </button>
+                </div>
+                {isEditingDesc ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <MentionSuggestBar
+                      text={descDraft}
+                      candidates={taskMentionCandidates}
+                      onPick={(next, cand) => {
+                        setDescDraft(next);
+                        setDescMentions((p) => [...p, cand]);
+                      }}
+                    />
+                    <textarea
+                      className={styles.simInput}
+                      rows={3}
+                      placeholder="Nhập mô tả... Gõ @ để nhắc tên thành viên"
+                      value={descDraft}
+                      onChange={(e) => setDescDraft(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className={styles.iconBtn}
+                        onClick={() => setDescDraft((p) => (p && !/\s$/.test(p) ? `${p} @` : `${p}@`))}
+                      >
+                        <AtSign size={13} /> Tag tên
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
+                        style={{ flex: 1, justifyContent: "center" }}
+                        onClick={async () => {
+                          await patchTask(detailTask.id, {
+                            description: serializeMobileMentionsToHtml(descDraft, descMentions),
+                          });
+                          setIsEditingDesc(false);
+                        }}
+                      >
+                        Lưu mô tả
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13, color: "#cbd5e1", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
+                    {detailTask.description ? <MentionRichText html={detailTask.description} /> : "Chưa có mô tả."}
+                  </div>
+                )}
+              </div>
 
               <div className={styles.card}>
                 <strong style={{ fontSize: 13 }}>Việc con ({detailTask.subtasks?.length || 0})</strong>
                 {(detailTask.subtasks || []).map((sub) => (
-                  <label key={sub.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0", fontSize: 13 }}>
-                    <input
-                      type="checkbox"
-                      style={{ width: 18, height: 18 }}
-                      checked={sub.isCompleted}
-                      onChange={async () => {
-                        await simRequest(`/api/tasks/subtasks/${sub.id}?context=board`, {
-                          method: "PATCH",
-                          token,
-                          body: { isCompleted: !sub.isCompleted },
-                          onTrace,
-                        });
-                        await openTaskDetail(detailTask.id);
-                      }}
-                    />
-                    <span style={{ textDecoration: sub.isCompleted ? "line-through" : "none", color: sub.isCompleted ? "#64748b" : "#f8fafc" }}>
-                      {sub.title}
-                    </span>
-                  </label>
+                  <div key={sub.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 0" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, flex: 1 }}>
+                      <input
+                        type="checkbox"
+                        style={{ width: 18, height: 18 }}
+                        checked={sub.isCompleted}
+                        onChange={async () => {
+                          await simRequest(`/api/tasks/subtasks/${sub.id}?context=board`, {
+                            method: "PATCH",
+                            token,
+                            body: { isCompleted: !sub.isCompleted },
+                            onTrace,
+                          });
+                          await openTaskDetail(detailTask.id);
+                        }}
+                      />
+                      <span style={{ textDecoration: sub.isCompleted ? "line-through" : "none", color: sub.isCompleted ? "#64748b" : "#f8fafc" }}>
+                        <MentionRichText html={sub.title} />
+                      </span>
+                    </label>
+                    {sub.assignee?.name && (
+                      <span className={styles.pill} style={{ background: "rgba(56,189,248,0.14)", color: "#7dd3fc", fontSize: 10 }}>
+                        {sub.assignee.name}
+                      </span>
+                    )}
+                  </div>
                 ))}
+                <MentionSuggestBar
+                  text={subtaskDraft}
+                  candidates={taskMentionCandidates}
+                  onPick={(next, cand) => {
+                    setSubtaskDraft(next);
+                    setSubtaskMentions((p) => [...p, cand]);
+                  }}
+                />
                 <div style={{ display: "flex", gap: 6 }}>
-                  <input className={styles.simInput} placeholder="Thêm việc con..." value={subtaskDraft} onChange={(e) => setSubtaskDraft(e.target.value)} />
+                  <input
+                    className={styles.simInput}
+                    placeholder="Thêm việc con (gõ @ để giao & tag)..."
+                    value={subtaskDraft}
+                    onChange={(e) => setSubtaskDraft(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={styles.iconCircleBtn}
+                    onClick={() => setSubtaskDraft((p) => (p && !/\s$/.test(p) ? `${p} @` : `${p}@`))}
+                    title="Tag người vào việc con"
+                  >
+                    <AtSign size={14} />
+                  </button>
                   <button
                     type="button"
                     className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
@@ -685,16 +929,36 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
                       await simRequest(`/api/tasks/${detailTask.id}/subtasks?context=board`, {
                         method: "POST",
                         token,
-                        body: { title: subtaskDraft.trim() },
+                        body: {
+                          title: serializeMobileMentionsToHtml(subtaskDraft, subtaskMentions),
+                          assigneeId: subtaskAssigneeId || undefined,
+                        },
                         onTrace,
                       });
                       setSubtaskDraft("");
+                      setSubtaskMentions([]);
+                      setSubtaskAssigneeId("");
                       await openTaskDetail(detailTask.id);
                     }}
                   >
                     Thêm
                   </button>
                 </div>
+                <select
+                  className={styles.simInput}
+                  style={{ minHeight: 34, padding: "5px 10px", fontSize: 12 }}
+                  value={subtaskAssigneeId}
+                  onChange={(e) => setSubtaskAssigneeId(e.target.value)}
+                >
+                  <option value="">Tự động gán theo @tag (hoặc chọn người)</option>
+                  {taskMentionCandidates
+                    .filter((c) => !c.isGroup)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        👤 {u.name}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               <div style={{ display: "flex", gap: 8 }}>
@@ -726,7 +990,7 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
               <div className={styles.scrollBody} style={{ paddingBottom: 16 }}>
                 {(detailTask.comments || []).length === 0 ? (
                   <div style={{ textAlign: "center", padding: 30, color: "#94a3b8", fontSize: 12 }}>
-                    Chưa có bình luận nào. Hãy bắt đầu trao đổi bên dưới!
+                    Chưa có bình luận nào. Nhấn @ để tag tên thành viên khi trao đổi!
                   </div>
                 ) : (
                   (detailTask.comments || []).map((c) => (
@@ -735,15 +999,35 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
                         <strong style={{ color: "#38bdf8" }}>{c.user?.name || "Thành viên"}</strong>
                         <span style={{ color: "#64748b" }}>{fmtDateTime(c.createdAt)}</span>
                       </div>
-                      <div style={{ fontSize: 13, color: "#f8fafc", lineHeight: 1.4 }}>{c.content}</div>
+                      <div style={{ fontSize: 13, color: "#f8fafc", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
+                        <MentionRichText html={c.content} />
+                      </div>
                     </div>
                   ))
                 )}
               </div>
+              <div style={{ flexShrink: 0, padding: "0 12px" }}>
+                <MentionSuggestBar
+                  text={commentDraft}
+                  candidates={taskMentionCandidates}
+                  onPick={(next, cand) => {
+                    setCommentDraft(next);
+                    setCommentMentions((p) => [...p, cand]);
+                  }}
+                />
+              </div>
               <div className={styles.chatComposer}>
+                <button
+                  type="button"
+                  className={styles.iconCircleBtn}
+                  onClick={() => setCommentDraft((p) => (p && !/\s$/.test(p) ? `${p} @` : `${p}@`))}
+                  title="Tag @ thành viên"
+                >
+                  <AtSign size={15} color="#38bdf8" />
+                </button>
                 <input
                   className={styles.simInput}
-                  placeholder="Viết tin nhắn trao đổi..."
+                  placeholder="Viết tin nhắn (gõ @ để tag)..."
                   value={commentDraft}
                   onChange={(e) => setCommentDraft(e.target.value)}
                 />
@@ -755,10 +1039,11 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
                     await simRequest(`/api/tasks/${detailTask.id}/comments?context=board`, {
                       method: "POST",
                       token,
-                      body: { content: commentDraft.trim() },
+                      body: { content: serializeMobileMentionsToHtml(commentDraft, commentMentions) },
                       onTrace,
                     });
                     setCommentDraft("");
+                    setCommentMentions([]);
                     await openTaskDetail(detailTask.id);
                   }}
                 >
@@ -808,6 +1093,83 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
       )}
 
       {/* Quick 1-Tap Stage Picker Bottom Sheet */}
+      {showAssigneeSheet && detailTask && (
+        <div className={styles.sheetOverlay} onClick={() => setShowAssigneeSheet(false)}>
+          <div className={styles.sheetPanel} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.navHeader}>
+              <strong style={{ fontSize: 14 }}>Gắn thành viên / Đơn vị</strong>
+              <button type="button" className={styles.iconBtn} onClick={() => setShowAssigneeSheet(false)}>Đóng</button>
+            </div>
+            <div className={styles.scrollBody} style={{ paddingBottom: 20 }}>
+              <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                Nhân sự ({editAssigneeIds.length}):
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {members.map((m) => {
+                  const checked = editAssigneeIds.includes(m.id);
+                  const wasOriginal = (detailTask.assignees || []).some((a) => a.id === m.id);
+                  const canRemove = privileged || detailTask.creatorId === currentUser.id || detailTask.creator?.id === currentUser.id;
+                  const locked = checked && wasOriginal && !canRemove;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`${styles.stagePill} ${checked ? styles.stagePillActive : ""}`}
+                      onClick={() => {
+                        if (locked) return;
+                        setEditAssigneeIds((prev) => (checked ? prev.filter((x) => x !== m.id) : [...prev, m.id]));
+                      }}
+                    >
+                      {m.name || m.email} {locked ? "🔒" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>
+                Đơn vị ({editGroupIds.length}):
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {orgs.map((o) => {
+                  const checked = editGroupIds.includes(o.id);
+                  const wasOriginal = (detailTask.assigneeGroups || []).some((g) => g.id === o.id);
+                  const canRemove = privileged || detailTask.creatorId === currentUser.id || detailTask.creator?.id === currentUser.id;
+                  const locked = checked && wasOriginal && !canRemove;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className={`${styles.stagePill} ${checked ? styles.stagePillActive : ""}`}
+                      onClick={() => {
+                        if (locked) return;
+                        setEditGroupIds((prev) => (checked ? prev.filter((x) => x !== o.id) : [...prev, o.id]));
+                      }}
+                    >
+                      🏢 {o.name} {locked ? "🔒" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
+                style={{ justifyContent: "center", minHeight: 44, marginTop: 8 }}
+                onClick={async () => {
+                  await patchTask(detailTask.id, {
+                    assigneeIds: editAssigneeIds,
+                    assigneeGroupIds: editGroupIds,
+                  });
+                  setShowAssigneeSheet(false);
+                }}
+              >
+                Lưu phân công
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {stagePickerTask && (
         <div className={styles.sheetOverlay} onClick={() => setStagePickerTask(null)}>
           <div className={styles.sheetPanel} onClick={(e) => e.stopPropagation()}>
@@ -901,7 +1263,25 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
             {sheet === "create" && (
               <form className={styles.scrollBody} style={{ paddingBottom: 20 }} onSubmit={handleCreateTask}>
                 <input className={styles.simInput} placeholder="Tiêu đề công việc *" value={cTitle} onChange={(e) => setCTitle(e.target.value)} required />
-                <textarea className={styles.simInput} rows={3} placeholder="Mô tả chi tiết..." value={cDesc} onChange={(e) => setCDesc(e.target.value)} />
+                <MentionSuggestBar
+                  text={cDesc}
+                  candidates={baseMentionCandidates}
+                  onPick={(next, cand) => {
+                    setCDesc(next);
+                    setCDescMentions((p) => [...p, cand]);
+                  }}
+                />
+                <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+                  <textarea className={styles.simInput} rows={3} placeholder="Mô tả chi tiết (gõ @ để tag thành viên)..." value={cDesc} onChange={(e) => setCDesc(e.target.value)} />
+                  <button
+                    type="button"
+                    className={styles.iconCircleBtn}
+                    onClick={() => setCDesc((p) => (p && !/\s$/.test(p) ? `${p} @` : `${p}@`))}
+                    title="Tag thành viên trong mô tả"
+                  >
+                    <AtSign size={14} />
+                  </button>
+                </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <select className={styles.simInput} value={cType} onChange={(e) => setCType(e.target.value)}>
                     <option value="KPI">KPI</option>

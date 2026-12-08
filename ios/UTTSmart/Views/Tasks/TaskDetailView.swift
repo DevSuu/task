@@ -23,11 +23,20 @@ struct TaskDetailView: View {
     @State private var activities: [TaskActivityItem] = []
 
     @State private var newSubtaskTitle: String = ""
+    @State private var subtaskMentions: [MentionCandidate] = []
+    @State private var subtaskAssigneeId: String = ""
     @State private var newComment: String = ""
+    @State private var commentMentions: [MentionCandidate] = []
     @State private var isEditingTitle: Bool = false
     @State private var titleDraft: String = ""
     @State private var isEditingDesc: Bool = false
     @State private var descDraft: String = ""
+    @State private var descMentions: [MentionCandidate] = []
+    @State private var mentionUsers: [SimpleUser] = []
+    @State private var mentionOrgs: [SimpleOrgUnit] = []
+    @State private var showAssigneeSheet: Bool = false
+    @State private var editAssigneeIds: Set<String> = []
+    @State private var editGroupIds: Set<String> = []
     @State private var showFileImporter: Bool = false
     @State private var showExtensionPicker: Bool = false
     @State private var extensionDate: Date = Calendar.current.date(byAdding: .day, value: 2, to: Date()) ?? Date()
@@ -40,6 +49,34 @@ struct TaskDetailView: View {
 
     private var canApprove: Bool {
         auth.currentUser?.isAdmin == true || auth.currentUser?.id == task.creator?.id
+    }
+
+    private var mentionCandidates: [MentionCandidate] {
+        var seen: Set<String> = []
+        var list: [MentionCandidate] = []
+        func append(_ id: String?, _ name: String?, isGroup: Bool) {
+            guard let id = id, !id.isEmpty, let name = name, !name.isEmpty else { return }
+            let key = "\(isGroup ? "g" : "u")-\(id)"
+            guard !seen.contains(key) else { return }
+            seen.insert(key)
+            list.append(MentionCandidate(id: id, name: name, isGroup: isGroup))
+        }
+        if let creator = task.creator, creator.id != auth.currentUser?.id {
+            append(creator.id, creator.name ?? creator.email, isGroup: false)
+        }
+        for a in task.assignees ?? [] where a.id != auth.currentUser?.id {
+            append(a.id, a.name ?? a.email, isGroup: false)
+        }
+        for g in task.assigneeGroups ?? [] {
+            append(g.id, g.name, isGroup: true)
+        }
+        for g in mentionOrgs {
+            append(g.id, g.name, isGroup: true)
+        }
+        for u in mentionUsers where u.id != auth.currentUser?.id {
+            append(u.id, u.name ?? u.email, isGroup: false)
+        }
+        return list
     }
 
     var body: some View {
@@ -103,6 +140,9 @@ struct TaskDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showAssigneeSheet) {
+            assigneeTaggingSheet
+        }
         .task {
             await loadAllDetails()
         }
@@ -156,7 +196,14 @@ struct TaskDetailView: View {
                     .padding(6)
                     .background(AppTheme.surfaceElevated)
                     .cornerRadius(8)
+                mentionStrip(for: $descDraft, recorded: $descMentions)
                 HStack {
+                    Button {
+                        descDraft += (descDraft.isEmpty || descDraft.last?.isWhitespace == true) ? "@" : " @"
+                    } label: {
+                        Label("Tag @", systemImage: "at")
+                    }
+                    .buttonStyle(.bordered)
                     Button("Lưu mô tả") { Task { await saveDescription() } }
                         .buttonStyle(.borderedProminent)
                     Button("Hủy") { isEditingDesc = false }
@@ -164,12 +211,19 @@ struct TaskDetailView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    let desc = task.description?.strippingHTML ?? ""
-                    Text(desc.isEmpty ? "Chưa có mô tả." : desc)
-                        .font(.subheadline)
-                        .foregroundColor(AppTheme.textSecondary)
-                    Button("Sửa mô tả") {
-                        descDraft = desc
+                    let cleanDesc = task.description?.strippingHTML ?? ""
+                    if cleanDesc.isEmpty {
+                        Text("Chưa có mô tả.")
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.textSecondary)
+                    } else {
+                        Text((task.description ?? "").attributedWithMentions())
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.textSecondary)
+                    }
+                    Button("Sửa mô tả & @tag") {
+                        descDraft = cleanDesc
+                        descMentions = []
                         isEditingDesc = true
                     }
                     .font(.caption.weight(.semibold))
@@ -202,10 +256,33 @@ struct TaskDetailView: View {
                     .font(.caption)
                     .foregroundColor(AppTheme.textSecondary)
             }
-            if let assignees = task.assignees, !assignees.isEmpty {
-                Text("Thực hiện: \(assignees.compactMap { $0.name ?? $0.email }.joined(separator: ", "))")
-                    .font(.caption)
-                    .foregroundColor(AppTheme.info)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let assignees = task.assignees, !assignees.isEmpty {
+                        Text("Thực hiện: \(assignees.compactMap { $0.name ?? $0.email }.joined(separator: ", "))")
+                            .font(.caption)
+                            .foregroundColor(AppTheme.info)
+                    }
+                    if let groups = task.assigneeGroups, !groups.isEmpty {
+                        Text("Đơn vị: \(groups.map { $0.name }.joined(separator: ", "))")
+                            .font(.caption)
+                            .foregroundColor(.purple)
+                    }
+                }
+                Spacer()
+                Button {
+                    editAssigneeIds = Set((task.assignees ?? []).map { $0.id })
+                    editGroupIds = Set((task.assigneeGroups ?? []).map { $0.id })
+                    showAssigneeSheet = true
+                } label: {
+                    Label("Gắn người", systemImage: "person.badge.plus")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(AppTheme.info.opacity(0.18))
+                        .foregroundColor(AppTheme.info)
+                        .cornerRadius(10)
+                }
             }
 
             if let err = errorMessage {
@@ -467,10 +544,17 @@ struct TaskDetailView: View {
                                 .font(.title3)
                                 .foregroundColor(sub.isCompleted ? AppTheme.success : AppTheme.textSecondary)
                         }
-                        Text(sub.title.strippingHTML)
-                            .font(.subheadline)
-                            .strikethrough(sub.isCompleted)
-                            .foregroundColor(sub.isCompleted ? AppTheme.textSecondary : AppTheme.textPrimary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sub.title.attributedWithMentions())
+                                .font(.subheadline)
+                                .strikethrough(sub.isCompleted)
+                                .foregroundColor(sub.isCompleted ? AppTheme.textSecondary : AppTheme.textPrimary)
+                            if let assigneeName = sub.assignee?.name, !assigneeName.isEmpty {
+                                Text("Phụ trách: \(assigneeName)")
+                                    .font(.caption2)
+                                    .foregroundColor(AppTheme.info)
+                            }
+                        }
                         Spacer()
                         Button {
                             Task { await deleteSubtask(sub.id) }
@@ -484,11 +568,23 @@ struct TaskDetailView: View {
                 }
             }
 
+            mentionStrip(for: $newSubtaskTitle, recorded: $subtaskMentions)
+
             HStack(spacing: 8) {
-                TextField("Thêm việc con...", text: $newSubtaskTitle)
+                TextField("Thêm việc con (gõ @ để tag)...", text: $newSubtaskTitle)
                     .padding(10)
                     .background(AppTheme.surfaceElevated)
                     .cornerRadius(10)
+                Button {
+                    newSubtaskTitle += (newSubtaskTitle.isEmpty || newSubtaskTitle.last?.isWhitespace == true) ? "@" : " @"
+                } label: {
+                    Image(systemName: "at")
+                        .font(.subheadline.weight(.bold))
+                        .padding(10)
+                        .background(AppTheme.info.opacity(0.18))
+                        .foregroundColor(AppTheme.info)
+                        .cornerRadius(10)
+                }
                 Button {
                     Task { await addSubtask() }
                 } label: {
@@ -497,6 +593,20 @@ struct TaskDetailView: View {
                         .foregroundColor(AppTheme.primary)
                 }
                 .disabled(newSubtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !mentionUsers.isEmpty {
+                Menu {
+                    Button("Tự động theo @tag") { subtaskAssigneeId = "" }
+                    ForEach(mentionUsers) { u in
+                        Button(u.name ?? u.email ?? u.id) { subtaskAssigneeId = u.id }
+                    }
+                } label: {
+                    let chosenName = mentionUsers.first(where: { $0.id == subtaskAssigneeId })?.name ?? "Tự động theo @tag"
+                    Label("Giao việc con cho: \(chosenName)", systemImage: "person.fill")
+                        .font(.caption)
+                        .foregroundColor(AppTheme.info)
+                }
             }
         }
         .padding(16)
@@ -574,7 +684,7 @@ struct TaskDetailView: View {
                             .font(.caption2)
                             .foregroundColor(AppTheme.textSecondary)
                     }
-                    Text(c.content.strippingHTML)
+                    Text(c.content.attributedWithMentions())
                         .font(.subheadline)
                         .foregroundColor(AppTheme.textPrimary)
                 }
@@ -583,8 +693,20 @@ struct TaskDetailView: View {
                 .cornerRadius(10)
             }
 
+            mentionStrip(for: $newComment, recorded: $commentMentions)
+
             HStack(spacing: 8) {
-                TextField("Viết bình luận...", text: $newComment)
+                Button {
+                    newComment += (newComment.isEmpty || newComment.last?.isWhitespace == true) ? "@" : " @"
+                } label: {
+                    Image(systemName: "at")
+                        .font(.headline)
+                        .padding(10)
+                        .background(AppTheme.info.opacity(0.18))
+                        .foregroundColor(AppTheme.info)
+                        .cornerRadius(10)
+                }
+                TextField("Viết bình luận (gõ @ để tag)...", text: $newComment)
                     .padding(10)
                     .background(AppTheme.surfaceElevated)
                     .cornerRadius(10)
@@ -629,6 +751,103 @@ struct TaskDetailView: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1))
     }
 
+    @ViewBuilder
+    private func mentionStrip(for text: Binding<String>, recorded: Binding<[MentionCandidate]>) -> some View {
+        if let active = MentionHelper.activeQuery(in: text.wrappedValue) {
+            let q = MentionHelper.normalizeSearch(active.query)
+            let matches = Array(mentionCandidates.filter { q.isEmpty || MentionHelper.normalizeSearch($0.name).contains(q) }.prefix(8))
+            if !matches.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(matches) { cand in
+                            Button {
+                                text.wrappedValue = MentionHelper.apply(cand, to: text.wrappedValue, triggerIndex: active.triggerIndex)
+                                recorded.wrappedValue.append(cand)
+                            } label: {
+                                Text(cand.isGroup ? "🏢 \(cand.name)" : "@\(cand.name)")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(AppTheme.info.opacity(0.22))
+                                    .foregroundColor(AppTheme.info)
+                                    .cornerRadius(14)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        }
+    }
+
+    private var assigneeTaggingSheet: some View {
+        NavigationStack {
+            List {
+                if !mentionOrgs.isEmpty {
+                    Section("Đơn vị phối hợp (\(editGroupIds.count))") {
+                        ForEach(mentionOrgs) { org in
+                            let selected = editGroupIds.contains(org.id)
+                            let wasOriginal = (task.assigneeGroups ?? []).contains { $0.id == org.id }
+                            let locked = selected && wasOriginal && !canApprove
+                            Button {
+                                guard !locked else { return }
+                                if selected { editGroupIds.remove(org.id) } else { editGroupIds.insert(org.id) }
+                            } label: {
+                                HStack {
+                                    Text("🏢 \(org.name)").foregroundColor(AppTheme.textPrimary)
+                                    Spacer()
+                                    if selected {
+                                        Image(systemName: locked ? "lock.fill" : "checkmark.circle.fill")
+                                            .foregroundColor(locked ? AppTheme.textSecondary : .purple)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Thành viên thực hiện (\(editAssigneeIds.count))") {
+                    ForEach(mentionUsers) { u in
+                        let selected = editAssigneeIds.contains(u.id)
+                        let wasOriginal = (task.assignees ?? []).contains { $0.id == u.id }
+                        let locked = selected && wasOriginal && !canApprove
+                        Button {
+                            guard !locked else { return }
+                            if selected { editAssigneeIds.remove(u.id) } else { editAssigneeIds.insert(u.id) }
+                        } label: {
+                            HStack {
+                                Text(u.name ?? u.email ?? u.id).foregroundColor(AppTheme.textPrimary)
+                                Spacer()
+                                if selected {
+                                    Image(systemName: locked ? "lock.fill" : "checkmark.circle.fill")
+                                        .foregroundColor(locked ? AppTheme.textSecondary : AppTheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Gắn thành viên / Đơn vị")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Hủy") { showAssigneeSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lưu") {
+                        showAssigneeSheet = false
+                        Task {
+                            await patchTask(PatchTaskRequest(
+                                assigneeIds: Array(editAssigneeIds),
+                                assigneeGroupIds: Array(editGroupIds)
+                            ))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func loadAllDetails() async {
         guard let token = auth.token else { return }
         do {
@@ -637,12 +856,16 @@ struct TaskDetailView: View {
             async let commReq: [TaskCommentItem] = APIClient.shared.request("/api/tasks/\(task.id)/comments?context=board", baseURL: auth.serverURL, token: token)
             async let attReq: [TaskAttachmentItem] = APIClient.shared.request("/api/tasks/\(task.id)/attachments?context=board", baseURL: auth.serverURL, token: token)
             async let actReq: [TaskActivityItem] = APIClient.shared.request("/api/tasks/\(task.id)/activities?context=board", baseURL: auth.serverURL, token: token)
+            async let usersReq: [SimpleUser] = APIClient.shared.request("/api/users?scope=mention", baseURL: auth.serverURL, token: token)
+            async let orgsReq: [SimpleOrgUnit] = APIClient.shared.request("/api/orgs?scope=mention", baseURL: auth.serverURL, token: token)
             let (d, s, c, a, l) = try await (detailReq, subReq, commReq, attReq, actReq)
             task = d
             subtasks = s
             comments = c
             attachments = a
             activities = l
+            if let mu = try? await usersReq { mentionUsers = mu }
+            if let mo = try? await orgsReq { mentionOrgs = mo }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -677,7 +900,9 @@ struct TaskDetailView: View {
 
     private func saveDescription() async {
         isEditingDesc = false
-        await patchTask(PatchTaskRequest(description: descDraft))
+        let html = MentionHelper.serializeToHTML(descDraft, mentions: descMentions)
+        descMentions = []
+        await patchTask(PatchTaskRequest(description: html))
     }
 
     private func updateStatus(_ nextStatus: String) async {
@@ -749,18 +974,21 @@ struct TaskDetailView: View {
 
     private func addSubtask() async {
         guard let token = auth.token else { return }
-        let title = newSubtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
+        let clean = newSubtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let htmlTitle = MentionHelper.serializeToHTML(clean, mentions: subtaskMentions)
         do {
             let item: SubtaskItem = try await APIClient.shared.request(
                 "/api/tasks/\(task.id)/subtasks?context=board",
                 method: "POST",
-                body: CreateSubtaskRequest(title: title),
+                body: CreateSubtaskRequest(title: htmlTitle, assigneeId: subtaskAssigneeId.isEmpty ? nil : subtaskAssigneeId),
                 baseURL: auth.serverURL,
                 token: token
             )
             subtasks.append(item)
             newSubtaskTitle = ""
+            subtaskMentions = []
+            subtaskAssigneeId = ""
             onUpdated()
         } catch {
             errorMessage = error.localizedDescription
@@ -839,16 +1067,18 @@ struct TaskDetailView: View {
         guard let token = auth.token else { return }
         let clean = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        let htmlContent = MentionHelper.serializeToHTML(clean, mentions: commentMentions)
         do {
             let created: TaskCommentItem = try await APIClient.shared.request(
                 "/api/tasks/\(task.id)/comments?context=board",
                 method: "POST",
-                body: CreateCommentRequest(content: clean),
+                body: CreateCommentRequest(content: htmlContent),
                 baseURL: auth.serverURL,
                 token: token
             )
             comments.append(created)
             newComment = ""
+            commentMentions = []
             onUpdated()
         } catch {
             errorMessage = error.localizedDescription

@@ -249,6 +249,8 @@ struct PatchTaskRequest: Encodable {
     var pendingDueDate: String?
     var approveExtension: Bool?
     var rejectExtension: Bool?
+    var assigneeIds: [String]?
+    var assigneeGroupIds: [String]?
 }
 
 struct UpdateTaskStatusRequest: Encodable {
@@ -257,6 +259,7 @@ struct UpdateTaskStatusRequest: Encodable {
 
 struct CreateSubtaskRequest: Encodable {
     let title: String
+    var assigneeId: String? = nil
 }
 
 struct ToggleSubtaskRequest: Encodable {

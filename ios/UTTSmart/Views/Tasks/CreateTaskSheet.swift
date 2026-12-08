@@ -22,9 +22,18 @@ struct CreateTaskSheet: View {
     @State private var orgs: [SimpleOrgUnit] = []
     @State private var selectedAssigneeIds: Set<String> = []
     @State private var selectedGroupIds: Set<String> = []
+    @State private var descMentions: [MentionCandidate] = []
     @State private var assigneeSearch: String = ""
     @State private var isSubmitting: Bool = false
     @State private var errorMessage: String?
+
+    private var mentionCandidates: [MentionCandidate] {
+        let orgCands = orgs.map { MentionCandidate(id: $0.id, name: $0.name, isGroup: true) }
+        let userCands = members.filter { $0.id != auth.currentUser?.id }.map {
+            MentionCandidate(id: $0.id, name: $0.name ?? $0.email ?? $0.id, isGroup: false)
+        }
+        return orgCands + userCands
+    }
 
     private var filteredMembers: [SimpleUser] {
         let q = assigneeSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -37,8 +46,47 @@ struct CreateTaskSheet: View {
             Form {
                 Section("Thông tin công việc") {
                     TextField("Tiêu đề công việc *", text: $title)
-                    TextField("Mô tả chi tiết...", text: $description, axis: .vertical)
-                        .lineLimit(3...6)
+                    HStack(alignment: .bottom, spacing: 8) {
+                        TextField("Mô tả chi tiết (gõ @ để tag)...", text: $description, axis: .vertical)
+                            .lineLimit(3...6)
+                        Button {
+                            description += (description.isEmpty || description.last?.isWhitespace == true) ? "@" : " @"
+                        } label: {
+                            Image(systemName: "at")
+                                .font(.caption.weight(.bold))
+                                .padding(7)
+                                .background(AppTheme.info.opacity(0.18))
+                                .foregroundColor(AppTheme.info)
+                                .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if let active = MentionHelper.activeQuery(in: description) {
+                        let q = MentionHelper.normalizeSearch(active.query)
+                        let matches = mentionCandidates.filter { q.isEmpty || MentionHelper.normalizeSearch($0.name).contains(q) }.prefix(6)
+                        if !matches.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(Array(matches)) { cand in
+                                        Button {
+                                            description = MentionHelper.apply(cand, to: description, triggerIndex: active.triggerIndex)
+                                            descMentions.append(cand)
+                                        } label: {
+                                            Text(cand.isGroup ? "🏢 \(cand.name)" : "@\(cand.name)")
+                                                .font(.caption.weight(.bold))
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(AppTheme.info.opacity(0.2))
+                                                .foregroundColor(AppTheme.info)
+                                                .cornerRadius(14)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     Picker("Loại nhiệm vụ", selection: $taskType) {
                         Text("KPI").tag("KPI")
@@ -176,9 +224,12 @@ struct CreateTaskSheet: View {
         errorMessage = nil
         defer { isSubmitting = false }
 
+        let cleanDesc = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let serializedDesc = cleanDesc.isEmpty ? nil : MentionHelper.serializeToHTML(description, mentions: descMentions)
+
         let payload = CreateTaskRequest(
             title: cleanTitle,
-            description: description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : description,
+            description: serializedDesc,
             status: "Pending",
             taskType: taskType,
             priority: priority,
