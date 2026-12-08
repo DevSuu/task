@@ -165,36 +165,42 @@ struct WikiNativeView: View {
     private func wikiReaderView(_ doc: WikiDocItem) -> some View {
         ZStack {
             AppTheme.background.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(doc.title)
-                        .font(.title3.bold())
-                        .foregroundColor(AppTheme.textPrimary)
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(doc.title)
+                            .font(.title3.bold())
+                            .foregroundColor(AppTheme.textPrimary)
 
-                    HStack {
-                        StatusPill(text: doc.orgUnit.name, color: AppTheme.info)
-                        Spacer()
-                        Text("Cập nhật: \(DateFormatting.formatDateTime(doc.updatedAt))")
-                            .font(.caption2)
+                        HStack {
+                            StatusPill(text: doc.orgUnit.name, color: AppTheme.info)
+                            Spacer()
+                            Text("Cập nhật: \(DateFormatting.formatDateTime(doc.updatedAt))")
+                                .font(.caption2)
+                                .foregroundColor(AppTheme.textSecondary)
+                        }
+
+                        Text("Tác giả: \(doc.creator.name ?? "Thành viên")")
+                            .font(.caption)
                             .foregroundColor(AppTheme.textSecondary)
+
+                        Divider().background(AppTheme.border)
+
+                        Text(doc.content.strippingHTML)
+                            .font(.body)
+                            .foregroundColor(AppTheme.textPrimary)
+                            .textSelection(.enabled)
+                            .lineSpacing(5)
                     }
-
-                    Text("Tác giả: \(doc.creator.name ?? "Thành viên")")
-                        .font(.caption)
-                        .foregroundColor(AppTheme.textSecondary)
-
-                    Divider().background(AppTheme.border)
-
-                    Text(doc.content.strippingHTML)
-                        .font(.body)
-                        .foregroundColor(AppTheme.textPrimary)
-                        .textSelection(.enabled)
-                        .lineSpacing(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(AppTheme.surface)
+                    .cornerRadius(14)
+                    .padding(16)
+                    .frame(width: geo.size.width, alignment: .topLeading)
+                    .clipped()
                 }
-                .padding(16)
-                .background(AppTheme.surface)
-                .cornerRadius(14)
-                .padding(16)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .navigationTitle("Chi tiết Wiki")

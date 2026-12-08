@@ -56,36 +56,41 @@ struct MachineDetailView: View {
         ZStack {
             AppTheme.background.ignoresSafeArea()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    heroImageCard
-                    overviewCard
-                    actionsCard
-                    trainingAndConsumablesCard
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        heroImageCard
+                        overviewCard
+                        actionsCard
+                        trainingAndConsumablesCard
 
-                    if !machine.sortedSpecs.isEmpty {
-                        specsCard
-                    }
+                        if !machine.sortedSpecs.isEmpty {
+                            specsCard
+                        }
 
-                    if !machine.supportedExperiments.isEmpty {
-                        bulletSection(
-                            title: "Phép thử / Mục đích hỗ trợ",
-                            icon: "flask.fill",
-                            color: AppTheme.info,
-                            items: machine.supportedExperiments
-                        )
-                    }
+                        if !machine.supportedExperiments.isEmpty {
+                            bulletSection(
+                                title: "Phép thử / Mục đích hỗ trợ",
+                                icon: "flask.fill",
+                                color: AppTheme.info,
+                                items: machine.supportedExperiments
+                            )
+                        }
 
-                    if !machine.safetyProtocols.isEmpty {
-                        bulletSection(
-                            title: "Quy trình vận hành & An toàn",
-                            icon: "shield.checkered",
-                            color: AppTheme.warning,
-                            items: machine.safetyProtocols
-                        )
+                        if !machine.safetyProtocols.isEmpty {
+                            bulletSection(
+                                title: "Quy trình vận hành & An toàn",
+                                icon: "shield.checkered",
+                                color: AppTheme.warning,
+                                items: machine.safetyProtocols
+                            )
+                        }
                     }
+                    .padding(16)
+                    .frame(width: geo.size.width, alignment: .topLeading)
+                    .clipped()
                 }
-                .padding(16)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .navigationTitle("Hồ sơ Thiết bị")
@@ -137,6 +142,7 @@ struct MachineDetailView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 230)
             .background(Color.black.opacity(0.45))
+            .clipped()
 
             HStack {
                 Label(machine.location, systemImage: "mappin.circle.fill")

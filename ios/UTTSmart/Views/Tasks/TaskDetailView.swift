@@ -83,33 +83,38 @@ struct TaskDetailView: View {
         ZStack {
             AppTheme.background.ignoresSafeArea()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    headerCard
-                    if (task.status == "Review" || task.status == "External Review") && canApprove {
-                        qaApprovalBanner
-                    }
-                    statusCard
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        headerCard
+                        if (task.status == "Review" || task.status == "External Review") && canApprove {
+                            qaApprovalBanner
+                        }
+                        statusCard
 
-                    Picker("Phân mục", selection: $detailSection) {
-                        Text("Tổng quan").tag(0)
-                        Text("Trao đổi (\(comments.count))").tag(1)
-                        Text("Tệp (\(attachments.count))").tag(2)
-                    }
-                    .pickerStyle(.segmented)
+                        Picker("Phân mục", selection: $detailSection) {
+                            Text("Tổng quan").tag(0)
+                            Text("Trao đổi (\(comments.count))").tag(1)
+                            Text("Tệp (\(attachments.count))").tag(2)
+                        }
+                        .pickerStyle(.segmented)
 
-                    if detailSection == 0 {
-                        actionsControlCard
-                        dependenciesAndBoardsCard
-                        subtasksCard
-                    } else if detailSection == 1 {
-                        commentsCard
-                    } else {
-                        attachmentsCard
-                        activityLogCard
+                        if detailSection == 0 {
+                            actionsControlCard
+                            dependenciesAndBoardsCard
+                            subtasksCard
+                        } else if detailSection == 1 {
+                            commentsCard
+                        } else {
+                            attachmentsCard
+                            activityLogCard
+                        }
                     }
+                    .padding(16)
+                    .frame(width: geo.size.width, alignment: .topLeading)
+                    .clipped()
                 }
-                .padding(16)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .navigationTitle("Chi tiết Công việc")
@@ -158,10 +163,12 @@ struct TaskDetailView: View {
                 if task.isPrivate == true {
                     StatusPill(text: "Riêng tư", color: AppTheme.textSecondary)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 Text(DateFormatting.formatDateTime(task.dueDate))
                     .font(.caption)
                     .foregroundColor(AppTheme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
 
             if isEditingTitle {
@@ -501,23 +508,48 @@ struct TaskDetailView: View {
                 candidate.id != task.id && !(task.blockedBy ?? []).contains { $0.id == candidate.id }
             }
             if !candidates.isEmpty {
-                HStack {
-                    Picker("Thêm công việc chặn", selection: $selectedBlockerId) {
-                        Text("Chọn công việc chặn...").tag("")
+                HStack(spacing: 8) {
+                    Menu {
+                        Button("Bỏ chọn") { selectedBlockerId = "" }
                         ForEach(candidates) { c in
-                            Text(c.title).tag(c.id)
+                            Button(c.title) { selectedBlockerId = c.id }
                         }
+                    } label: {
+                        let selectedTitle = candidates.first(where: { $0.id == selectedBlockerId })?.title ?? "Chọn công việc chặn..."
+                        HStack(spacing: 6) {
+                            Text(selectedTitle)
+                                .font(.caption)
+                                .foregroundColor(selectedBlockerId.isEmpty ? AppTheme.textSecondary : AppTheme.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                                .foregroundColor(AppTheme.textSecondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AppTheme.surfaceElevated)
+                        .cornerRadius(10)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+
                     Button("Gắn") {
                         let id = selectedBlockerId
                         selectedBlockerId = ""
                         Task { await patchTask(PatchTaskRequest(addBlockerId: id)) }
                     }
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(selectedBlockerId.isEmpty ? AppTheme.surfaceElevated : AppTheme.primary)
+                    .foregroundColor(selectedBlockerId.isEmpty ? AppTheme.textSecondary : .white)
+                    .cornerRadius(10)
                     .disabled(selectedBlockerId.isEmpty)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(AppTheme.surface)
         .cornerRadius(14)
@@ -606,6 +638,8 @@ struct TaskDetailView: View {
                     Label("Giao việc con cho: \(chosenName)", systemImage: "person.fill")
                         .font(.caption)
                         .foregroundColor(AppTheme.info)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
         }
@@ -745,6 +779,7 @@ struct TaskDetailView: View {
                 .padding(.vertical, 3)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(AppTheme.surface)
         .cornerRadius(14)

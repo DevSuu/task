@@ -29,37 +29,42 @@ struct WorkspaceHubView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
 
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            if hubSection == 0 {
-                                profileCard
-                                if unreadCount > 0 {
-                                    Button {
-                                        hubSection = 1
-                                    } label: {
-                                        HStack {
-                                            Label("Bạn có \(unreadCount) thông báo mới", systemImage: "bell.badge.fill")
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundColor(AppTheme.primary)
-                                            Spacer()
-                                            Text("Xem →")
-                                                .font(.caption.weight(.bold))
-                                                .foregroundColor(AppTheme.info)
+                    GeometryReader { geo in
+                        ScrollView(.vertical, showsIndicators: true) {
+                            VStack(alignment: .leading, spacing: 16) {
+                                if hubSection == 0 {
+                                    profileCard
+                                    if unreadCount > 0 {
+                                        Button {
+                                            hubSection = 1
+                                        } label: {
+                                            HStack {
+                                                Label("Bạn có \(unreadCount) thông báo mới", systemImage: "bell.badge.fill")
+                                                    .font(.subheadline.weight(.bold))
+                                                    .foregroundColor(AppTheme.primary)
+                                                Spacer()
+                                                Text("Xem →")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundColor(AppTheme.info)
+                                            }
+                                            .padding(14)
+                                            .background(AppTheme.surface)
+                                            .cornerRadius(14)
+                                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.primary.opacity(0.5), lineWidth: 1))
                                         }
-                                        .padding(14)
-                                        .background(AppTheme.surface)
-                                        .cornerRadius(14)
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.primary.opacity(0.5), lineWidth: 1))
                                     }
+                                    modulesGrid
+                                } else {
+                                    notificationsSection
                                 }
-                                modulesGrid
-                            } else {
-                                notificationsSection
                             }
+                            .padding(16)
+                            .frame(width: geo.size.width, alignment: .topLeading)
+                            .clipped()
                         }
-                        .padding(16)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .refreshable { await loadHub() }
                     }
-                    .refreshable { await loadHub() }
                 }
             }
             .navigationTitle("Tổng hợp & Tiện ích")

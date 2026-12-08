@@ -24,9 +24,10 @@ struct EventDetailView: View {
         ZStack {
             AppTheme.background.ignoresSafeArea()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             StatusPill(text: event.approvalStatus ?? "APPROVED", color: AppTheme.info)
                             Spacer()
@@ -139,8 +140,12 @@ struct EventDetailView: View {
                     if let err = errorMessage {
                         Text(err).font(.caption).foregroundColor(AppTheme.danger)
                     }
+                    }
+                    .padding(16)
+                    .frame(width: geo.size.width, alignment: .topLeading)
+                    .clipped()
                 }
-                .padding(16)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .navigationTitle("Chi tiết Cuộc họp")

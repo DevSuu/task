@@ -17,29 +17,34 @@ struct AnalyticsNativeView: View {
                     .tint(AppTheme.primary)
                     .foregroundColor(AppTheme.textSecondary)
             } else if let res = data {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        accessHeader(res.accessLevel)
+                GeometryReader { geo in
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            accessHeader(res.accessLevel)
 
-                        if let personal = res.personal {
-                            personalSection(personal)
-                        }
+                            if let personal = res.personal {
+                                personalSection(personal)
+                            }
 
-                        if let l3 = res.level3 {
-                            level3Section(l3)
-                        }
+                            if let l3 = res.level3 {
+                                level3Section(l3)
+                            }
 
-                        if let l2 = res.level2 {
-                            level2Section(l2)
-                        }
+                            if let l2 = res.level2 {
+                                level2Section(l2)
+                            }
 
-                        if let l1 = res.level1 {
-                            level1Section(l1)
+                            if let l1 = res.level1 {
+                                level1Section(l1)
+                            }
                         }
+                        .padding(16)
+                        .frame(width: geo.size.width, alignment: .topLeading)
+                        .clipped()
                     }
-                    .padding(16)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .refreshable { await loadAnalytics() }
                 }
-                .refreshable { await loadAnalytics() }
             } else {
                 ScrollView {
                     EmptyStateView(
