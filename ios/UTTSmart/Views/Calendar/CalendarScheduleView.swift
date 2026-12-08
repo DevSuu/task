@@ -9,15 +9,21 @@ private struct EventDaySection: Identifiable {
 struct CalendarScheduleView: View {
     @EnvironmentObject var auth: AuthManager
 
-    @State private var mode: Int = 0 // 0 = Lịch 7 ngày, 1 = Phòng họp
+    @State private var mode: Int = 0 // 0 = Lịch biểu, 1 = Phòng họp
+    @State private var rangeDays: Int = 7 // 1 = Ngày, 7 = Tuần, 30 = Tháng
     @State private var events: [CalendarEventItem] = []
     @State private var rooms: [RoomItem] = []
+    @State private var integrations: CalendarIntegrationsResponse?
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
-    @State private var showCreateEvent: Bool = false
 
-    private let eventsCacheKey = "calendar_events_cache"
-    private let roomsCacheKey = "calendar_rooms_cache"
+    @State private var showCreateEvent: Bool = false
+    @State private var showSyncSheet: Bool = false
+    @State private var showRoomUpsertSheet: Bool = false
+    @State private var editingRoom: RoomItem?
+
+    private let eventsCacheKey = "calendar_events_cache_v2"
+    private let roomsCacheKey = "calendar_rooms_cache_v2"
 
     private var groupedEvents: [EventDaySection] {
         let formatter = DateFormatter()
@@ -48,12 +54,45 @@ struct CalendarScheduleView: View {
 
                 VStack(spacing: 0) {
                     Picker("Chế độ xem", selection: $mode) {
-                        Text("Lịch 7 ngày tới").tag(0)
+                        Text("Lịch biểu").tag(0)
                         Text("Phòng họp (\(rooms.count))").tag(1)
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
+
+                    if mode == 0 {
+                        HStack(spacing: 8) {
+                            ForEach([1, 7, 30], id: \.self) { days in
+                                Button {
+                                    rangeDays = days
+                                    Task { await loadAll() }
+                                } label: {
+                                    Text(days == 1 ? "Hôm nay" : "\(days) ngày")
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(rangeDays == days ? AppTheme.primary : AppTheme.surface)
+                                        .foregroundColor(rangeDays == days ? .white : AppTheme.textSecondary)
+                                        .cornerRadius(16)
+                                }
+                            }
+                            Spacer()
+                            Button {
+                                showSyncSheet = true
+                            } label: {
+                                Label("Đồng bộ ICS", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(AppTheme.success.opacity(0.18))
+                                    .foregroundColor(AppTheme.success)
+                                    .cornerRadius(16)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 6)
+                    }
 
                     if let err = errorMessage {
                         Text(err)
@@ -78,17 +117,37 @@ struct CalendarScheduleView: View {
             .navigationTitle("Lịch & Phòng họp")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showCreateEvent = true
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
-                            .foregroundColor(AppTheme.primary)
+                    HStack(spacing: 12) {
+                        if mode == 1 && auth.currentUser?.isAdmin == true {
+                            Button {
+                                editingRoom = nil
+                                showRoomUpsertSheet = true
+                            } label: {
+                                Image(systemName: "building.2.crop.circle.badge.plus")
+                                    .foregroundColor(AppTheme.info)
+                            }
+                        }
+                        Button {
+                            showCreateEvent = true
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title3)
+                                .foregroundColor(AppTheme.primary)
+                        }
                     }
                 }
             }
             .sheet(isPresented: $showCreateEvent) {
                 CreateEventSheet(rooms: rooms) {
+                    Task { await loadAll() }
+                }
+                .environmentObject(auth)
+            }
+            .sheet(isPresented: $showSyncSheet) {
+                syncSheetView
+            }
+            .sheet(isPresented: $showRoomUpsertSheet) {
+                RoomUpsertSheet(room: editingRoom) {
                     Task { await loadAll() }
                 }
                 .environmentObject(auth)
@@ -111,22 +170,26 @@ struct CalendarScheduleView: View {
             ScrollView {
                 EmptyStateView(
                     systemImage: "calendar.badge.clock",
-                    title: "Không có lịch họp trong 7 ngày tới",
+                    title: "Không có lịch họp trong giai đoạn này",
                     subtitle: "Nhấn dấu + ở góc trên phải để đặt phòng họp hoặc tạo lịch mới."
                 )
             }
-            .refreshable {
-                await loadAll()
-            }
+            .refreshable { await loadAll() }
         } else {
             List {
                 ForEach(groupedEvents) { section in
                     Section {
                         ForEach(section.items) { event in
-                            eventCard(event)
-                                .listRowBackground(AppTheme.background)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                            NavigationLink {
+                                EventDetailView(event: event) {
+                                    Task { await loadAll() }
+                                }
+                            } label: {
+                                eventCard(event)
+                            }
+                            .listRowBackground(AppTheme.background)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                         }
                     } header: {
                         Text(section.day)
@@ -138,9 +201,7 @@ struct CalendarScheduleView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .refreshable {
-                await loadAll()
-            }
+            .refreshable { await loadAll() }
         }
     }
 
@@ -154,95 +215,127 @@ struct CalendarScheduleView: View {
                     .font(.headline)
                     .foregroundColor(AppTheme.textPrimary)
                 Spacer()
-                StatusPill(
-                    text: isEquip ? "Thiết bị" : "Lịch họp",
-                    color: accent
-                )
+                StatusPill(text: isEquip ? "Thiết bị" : "Lịch họp", color: accent)
             }
 
             HStack(spacing: 12) {
-                Label(
-                    DateFormatting.formatTimeRange(start: event.startTime, end: event.endTime),
-                    systemImage: "clock.fill"
-                )
-                .font(.caption.weight(.semibold))
-                .foregroundColor(accent)
+                Label(DateFormatting.formatTimeRange(start: event.startTime, end: event.endTime), systemImage: "clock")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(accent)
 
                 if let roomName = event.room?.name, !roomName.isEmpty {
                     Label(roomName, systemImage: "mappin.and.ellipse")
                         .font(.caption)
-                        .foregroundColor(AppTheme.textSecondary)
-                }
-            }
-
-            if let desc = event.description?.strippingHTML, !desc.isEmpty {
-                Text(desc)
-                    .font(.caption)
-                    .foregroundColor(AppTheme.textSecondary)
-                    .lineLimit(2)
-            }
-
-            if let link = event.meetingLink, let url = URL(string: link), !link.isEmpty {
-                Link(destination: url) {
-                    Label("Mở liên kết họp trực tuyến", systemImage: "video.fill")
-                        .font(.caption.weight(.bold))
                         .foregroundColor(AppTheme.success)
+                } else if let link = event.meetingLink, !link.isEmpty {
+                    Label("Online", systemImage: "video.fill")
+                        .font(.caption)
+                        .foregroundColor(AppTheme.info)
                 }
             }
         }
         .padding(14)
         .background(AppTheme.surface)
         .cornerRadius(14)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.border, lineWidth: 1)
-        )
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1))
     }
 
     private var roomsListView: some View {
-        List {
-            ForEach(rooms) { room in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(room.name)
-                            .font(.headline)
-                            .foregroundColor(AppTheme.textPrimary)
-                        Spacer()
-                        StatusPill(text: "\(room.capacity) chỗ", color: AppTheme.success)
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(rooms) { room in
+                    let activeNow = events.first { ev in
+                        guard ev.room?.id == room.id, ev.approvalStatus != "CANCELLED",
+                              let s = DateFormatting.parse(ev.startTime),
+                              let e = DateFormatting.parse(ev.endTime) else { return false }
+                        let now = Date()
+                        return now >= s && now <= e
                     }
 
-                    if let key = room.keyPerson?.name {
-                        Text("Phụ trách mở phòng: \(key)")
-                            .font(.caption)
-                            .foregroundColor(AppTheme.textSecondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(room.name)
+                                .font(.headline)
+                                .foregroundColor(AppTheme.textPrimary)
+                            Spacer()
+                            StatusPill(
+                                text: activeNow != nil ? "Đang họp" : "Trống",
+                                color: activeNow != nil ? AppTheme.warning : AppTheme.success
+                            )
+                            StatusPill(text: "\(room.capacity) chỗ", color: AppTheme.info)
+                        }
+
+                        if let current = activeNow {
+                            Text("Hiện tại: \(current.title)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(AppTheme.warning)
+                        }
+
+                        if let approver = room.approver?.name {
+                            Label("Duyệt phòng: \(approver)", systemImage: "checkmark.seal.fill")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.textSecondary)
+                        }
+                        if let keeper = room.keyPerson?.name {
+                            Label("Giữ chìa khóa: \(keeper)", systemImage: "key.fill")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.textSecondary)
+                        }
+
+                        if auth.currentUser?.isAdmin == true {
+                            HStack(spacing: 12) {
+                                Button("Sửa phòng") {
+                                    editingRoom = room
+                                    showRoomUpsertSheet = true
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(AppTheme.info)
+
+                                Button("Xóa", role: .destructive) {
+                                    Task { await deleteRoom(room.id) }
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(AppTheme.danger)
+                            }
+                            .padding(.top, 4)
+                        }
                     }
-                    if let it = room.itPerson?.name {
-                        Text("Hỗ trợ kỹ thuật/IT: \(it)")
+                    .padding(14)
+                    .background(AppTheme.surface)
+                    .cornerRadius(14)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1))
+                }
+            }
+            .padding(16)
+        }
+        .refreshable { await loadAll() }
+    }
+
+    private var syncSheetView: some View {
+        NavigationStack {
+            List {
+                if let feed = integrations?.ics?.feedUrl {
+                    Section("Link lịch ICS cá nhân") {
+                        Text(feed)
                             .font(.caption)
-                            .foregroundColor(AppTheme.textSecondary)
-                    }
-                    if let approver = room.approver?.name {
-                        Text("Phê duyệt: \(approver)")
-                            .font(.caption)
-                            .foregroundColor(AppTheme.info)
+                            .textSelection(.enabled)
+                        Button("Sao chép link ICS") {
+                            UIPasteboard.general.string = feed
+                        }
                     }
                 }
-                .padding(14)
-                .background(AppTheme.surface)
-                .cornerRadius(14)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(AppTheme.border, lineWidth: 1)
-                )
-                .listRowBackground(AppTheme.background)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                if let gUrl = integrations?.ics?.googleSubscribeUrl, let url = URL(string: gUrl) {
+                    Section("Google Calendar") {
+                        Link("Thêm vào Google Calendar", destination: url)
+                    }
+                }
             }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .refreshable {
-            await loadAll()
+            .navigationTitle("Đồng bộ Lịch")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Đóng") { showSyncSheet = false } }
+            }
+            .task { await loadIntegrations() }
         }
     }
 
@@ -252,16 +345,16 @@ struct CalendarScheduleView: View {
         errorMessage = nil
         defer { isLoading = false }
 
-        let now = Calendar.current.startOfDay(for: Date())
-        let weekEnd = Date().addingTimeInterval(7 * 86400)
-        let startEnc = DateFormatting.isoString(from: now)
+        let now = Date()
+        let end = Calendar.current.date(byAdding: .day, value: rangeDays, to: now) ?? now
+        let startParam = DateFormatting.isoString(from: Calendar.current.startOfDay(for: now))
             .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let endEnc = DateFormatting.isoString(from: weekEnd)
+        let endParam = DateFormatting.isoString(from: end)
             .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
 
         do {
             async let eventsReq: [CalendarEventItem] = APIClient.shared.request(
-                "/api/calendar/events?start=\(startEnc)&end=\(endEnc)",
+                "/api/calendar/events?start=\(startParam)&end=\(endParam)",
                 baseURL: auth.serverURL,
                 token: token
             )
@@ -270,13 +363,96 @@ struct CalendarScheduleView: View {
                 baseURL: auth.serverURL,
                 token: token
             )
-            let (fetchedEvents, fetchedRooms) = try await (eventsReq, roomsReq)
-            self.events = fetchedEvents
-            self.rooms = fetchedRooms
-            DiskCache.save(fetchedEvents, key: eventsCacheKey)
-            DiskCache.save(fetchedRooms, key: roomsCacheKey)
-        } catch APIError.unauthorized {
-            auth.signOut()
+            let (loadedEvents, loadedRooms) = try await (eventsReq, roomsReq)
+            events = loadedEvents
+            rooms = loadedRooms
+            DiskCache.save(loadedEvents, key: eventsCacheKey)
+            DiskCache.save(loadedRooms, key: roomsCacheKey)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadIntegrations() async {
+        guard let token = auth.token else { return }
+        integrations = try? await APIClient.shared.request(
+            "/api/calendar/integrations",
+            baseURL: auth.serverURL,
+            token: token
+        )
+    }
+
+    private func deleteRoom(_ id: String) async {
+        guard let token = auth.token else { return }
+        do {
+            try await APIClient.shared.send("/api/calendar/rooms?id=\(id)", method: "DELETE", baseURL: auth.serverURL, token: token)
+            rooms.removeAll { $0.id == id }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct RoomUpsertSheet: View {
+    @EnvironmentObject var auth: AuthManager
+    @Environment(\.dismiss) private var dismiss
+    let room: RoomItem?
+    var onSaved: () -> Void
+
+    @State private var name: String = ""
+    @State private var capacity: Int = 20
+    @State private var isSaving: Bool = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Tên phòng *", text: $name)
+                Stepper("Sức chứa: \(capacity) người", value: $capacity, in: 2...500, step: 2)
+                if let err = errorMessage {
+                    Text(err).font(.caption).foregroundColor(AppTheme.danger)
+                }
+            }
+            .navigationTitle(room == nil ? "Thêm phòng họp" : "Sửa phòng họp")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "Đang lưu..." : "Lưu") { Task { await save() } }
+                        .disabled(isSaving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear {
+                if let r = room {
+                    name = r.name
+                    capacity = r.capacity
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        guard let token = auth.token else { return }
+        isSaving = true
+        defer { isSaving = false }
+        let body = UpsertRoomRequest(
+            id: room?.id,
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            capacity: capacity,
+            approverId: room?.approver?.id,
+            keyPersonId: room?.keyPerson?.id,
+            cateringPersonId: room?.cateringPerson?.id,
+            itPersonId: room?.itPerson?.id
+        )
+        do {
+            let _: RoomItem = try await APIClient.shared.request(
+                "/api/calendar/rooms",
+                method: room == nil ? "POST" : "PATCH",
+                body: body,
+                baseURL: auth.serverURL,
+                token: token
+            )
+            onSaved()
+            dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }

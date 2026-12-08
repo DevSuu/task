@@ -31,9 +31,9 @@ struct MainTabView: View {
                 }
                 .tag(3)
 
-            NotificationsProfileView(unreadCount: $unreadNotificationsCount)
+            WorkspaceHubView(unreadCount: $unreadNotificationsCount)
                 .tabItem {
-                    Label("Thông báo", systemImage: "bell.fill")
+                    Label("Tổng hợp", systemImage: "square.grid.2x2.fill")
                 }
                 .badge(unreadNotificationsCount > 0 ? unreadNotificationsCount : 0)
                 .tag(4)

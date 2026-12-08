@@ -111,22 +111,6 @@ struct LoginView: View {
                                 .cornerRadius(12)
                             }
                             .disabled(auth.isLoading)
-
-                            Button {
-                                auth.useWebLoginFlow = true
-                            } label: {
-                                Label("Đăng nhập qua Web / Google OAuth", systemImage: "globe")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(AppTheme.surfaceElevated)
-                                    .foregroundColor(AppTheme.info)
-                                    .cornerRadius(12)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .stroke(AppTheme.info.opacity(0.35), lineWidth: 1)
-                                    )
-                            }
                         }
                         .padding(20)
                         .background(AppTheme.surface)

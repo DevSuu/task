@@ -3,18 +3,26 @@ import SwiftUI
 struct EquipmentDirectoryView: View {
     @EnvironmentObject var auth: AuthManager
 
-    @State private var mode: Int = 0 // 0 = Danh mục thiết bị, 1 = Lượt đặt của tôi
+    @State private var mode: Int = 0 // 0 = Danh mục máy, 1 = Lịch đặt máy, 2 = Lượt đặt của tôi
     @State private var machines: [MachineItem] = []
     @State private var myBookings: [BookingItem] = []
+    @State private var activeBookings: [BookingItem] = []
+    @State private var orgUnits: [SimpleOrgUnit] = []
+    @State private var trainingRecords: [TrainingRecordItem] = []
+    @State private var consumables: [ConsumableItem] = []
+
     @State private var statusFilter: String = "all"
+    @State private var selectedOrgId: String = "ALL"
+    @State private var calendarDate: Date = Date()
     @State private var searchQuery: String = ""
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
 
-    private let cacheKey = "mobile_equipment_cache"
+    private let cacheKey = "mobile_equipment_cache_v2"
 
     private var filteredMachines: [MachineItem] {
         machines.filter { machine in
+            let matchesOrg = (selectedOrgId == "ALL") || (machine.ownerLevel3UnitId == selectedOrgId)
             let matchesStatus: Bool
             switch statusFilter {
             case "available":
@@ -33,7 +41,7 @@ struct EquipmentDirectoryView: View {
                 machine.location.lowercased().contains(q) ||
                 machine.type.lowercased().contains(q)
 
-            return matchesStatus && matchesQuery
+            return matchesOrg && matchesStatus && matchesQuery
         }
     }
 
@@ -44,8 +52,9 @@ struct EquipmentDirectoryView: View {
 
                 VStack(spacing: 0) {
                     Picker("Phân mục", selection: $mode) {
-                        Text("Thiết bị (\(machines.count))").tag(0)
-                        Text("Lượt đặt (\(myBookings.count))").tag(1)
+                        Text("Máy (\(machines.count))").tag(0)
+                        Text("Lịch máy").tag(1)
+                        Text("Của tôi (\(myBookings.count))").tag(2)
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 16)
@@ -66,6 +75,8 @@ struct EquipmentDirectoryView: View {
                         Spacer()
                     } else if mode == 0 {
                         equipmentListView
+                    } else if mode == 1 {
+                        machineCalendarView
                     } else {
                         myBookingsListView
                     }
@@ -75,8 +86,7 @@ struct EquipmentDirectoryView: View {
             .searchable(text: $searchQuery, prompt: "Tìm tên máy, phòng đặt máy...")
             .task {
                 if machines.isEmpty, let cached = DiskCache.load(MobileEquipmentResponse.self, key: cacheKey) {
-                    machines = cached.machines
-                    myBookings = cached.myBookings
+                    applyPayload(cached)
                 }
                 await loadEquipment()
             }
@@ -93,7 +103,20 @@ struct EquipmentDirectoryView: View {
                     filterChip(id: "maintenance_pending", title: "Bảo trì")
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
+            }
+
+            if !orgUnits.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        orgChip(id: "ALL", title: "Mọi đơn vị")
+                        ForEach(orgUnits.filter { ($0.level ?? 3) >= 2 }) { org in
+                            orgChip(id: org.id, title: org.name)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                }
             }
 
             if filteredMachines.isEmpty {
@@ -104,16 +127,16 @@ struct EquipmentDirectoryView: View {
                         subtitle: "Thử xóa từ khóa tìm kiếm hoặc chọn bộ lọc Tất cả."
                     )
                 }
-                .refreshable {
-                    await loadEquipment()
-                }
+                .refreshable { await loadEquipment() }
             } else {
                 List {
                     ForEach(filteredMachines) { machine in
                         NavigationLink {
                             MachineDetailView(
                                 machine: machine,
-                                bookings: myBookings.filter { $0.machineId == machine.id }
+                                bookings: myBookings.filter { $0.machineId == machine.id },
+                                trainingRecords: trainingRecords,
+                                consumables: consumables.filter { $0.machineId == machine.id }
                             ) {
                                 Task { await loadEquipment() }
                             }
@@ -127,9 +150,66 @@ struct EquipmentDirectoryView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .refreshable {
-                    await loadEquipment()
+                .refreshable { await loadEquipment() }
+            }
+        }
+    }
+
+    private var machineCalendarView: some View {
+        let dayBookings = activeBookings.filter { b in
+            guard let s = DateFormatting.parse(b.startsAt) else { return false }
+            return Calendar.current.isDate(s, inSameDayAs: calendarDate)
+        }.sorted {
+            (DateFormatting.parse($0.startsAt) ?? .distantFuture) <
+            (DateFormatting.parse($1.startsAt) ?? .distantFuture)
+        }
+
+        return VStack(spacing: 0) {
+            DatePicker("Chọn ngày xem lịch", selection: $calendarDate, displayedComponents: .date)
+                .datePickerStyle(.compact)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+
+            if dayBookings.isEmpty {
+                ScrollView {
+                    EmptyStateView(
+                        systemImage: "calendar.badge.checkmark",
+                        title: "Ngày này các máy đều trống",
+                        subtitle: "Chọn bất kỳ máy ở tab Máy để đặt lịch sử dụng ngay."
+                    )
                 }
+                .refreshable { await loadEquipment() }
+            } else {
+                List {
+                    ForEach(dayBookings) { booking in
+                        let machine = machines.first { $0.id == booking.machineId }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(machine?.name ?? booking.machineId)
+                                    .font(.headline)
+                                    .foregroundColor(AppTheme.textPrimary)
+                                Spacer()
+                                StatusPill(text: booking.status.uppercased(), color: booking.status == "active" ? AppTheme.info : AppTheme.warning)
+                            }
+                            Text(DateFormatting.formatTimeRange(start: booking.startsAt, end: booking.endsAt))
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(AppTheme.primary)
+                            if !((booking.experimentNotes ?? "").isEmpty) {
+                                Text(booking.experimentNotes ?? "")
+                                    .font(.caption)
+                                    .foregroundColor(AppTheme.textSecondary)
+                            }
+                        }
+                        .padding(14)
+                        .background(AppTheme.surface)
+                        .cornerRadius(14)
+                        .listRowBackground(AppTheme.background)
+                        .listRowSeparator(.hidden)
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .refreshable { await loadEquipment() }
             }
         }
     }
@@ -145,10 +225,21 @@ struct EquipmentDirectoryView: View {
                 .background(statusFilter == id ? AppTheme.primary : AppTheme.surface)
                 .foregroundColor(statusFilter == id ? .white : AppTheme.textSecondary)
                 .cornerRadius(20)
-                .overlay(
-                    Capsule()
-                        .stroke(AppTheme.border, lineWidth: statusFilter == id ? 0 : 1)
-                )
+                .overlay(Capsule().stroke(AppTheme.border, lineWidth: statusFilter == id ? 0 : 1))
+        }
+    }
+
+    private func orgChip(id: String, title: String) -> some View {
+        Button {
+            selectedOrgId = id
+        } label: {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(selectedOrgId == id ? AppTheme.info.opacity(0.25) : AppTheme.surfaceElevated)
+                .foregroundColor(selectedOrgId == id ? AppTheme.info : AppTheme.textSecondary)
+                .cornerRadius(14)
         }
     }
 
@@ -159,43 +250,33 @@ struct EquipmentDirectoryView: View {
                 baseURL: auth.serverURL,
                 contentMode: .fill
             )
-            .frame(width: 82, height: 82)
+            .frame(width: 76, height: 76)
+            .background(Color.black.opacity(0.35))
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(AppTheme.border, lineWidth: 1)
-            )
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
                     Text(machine.name)
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(AppTheme.textPrimary)
-                        .lineLimit(2)
-                    Spacer(minLength: 4)
-                    StatusPill(
-                        text: machineStatusText(machine.dynamicStatus),
-                        color: machineStatusColor(machine.dynamicStatus)
-                    )
+                        .lineLimit(1)
+                    Spacer()
+                    StatusPill(text: dynamicStatusLabel(machine.dynamicStatus), color: dynamicStatusColor(machine.dynamicStatus))
                 }
 
-                Label(machine.location, systemImage: "mappin.circle.fill")
+                Label(machine.location, systemImage: "mappin.and.ellipse")
                     .font(.caption)
-                    .foregroundColor(AppTheme.primary)
-
-                Text("\(machine.ownerUnitName ?? machine.type) • Bảo trì sau \(Int(machine.remainingHours))h")
-                    .font(.caption2)
                     .foregroundColor(AppTheme.textSecondary)
-                    .lineLimit(1)
+
+                Text("\(machine.ownerUnitName ?? "Lab") • Còn \(Int(machine.remainingHours))h bảo trì")
+                    .font(.caption2)
+                    .foregroundColor(machine.remainingHours <= 15 ? AppTheme.danger : AppTheme.textSecondary)
             }
         }
         .padding(12)
         .background(AppTheme.surface)
         .cornerRadius(14)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.border, lineWidth: 1)
-        )
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -204,29 +285,23 @@ struct EquipmentDirectoryView: View {
             ScrollView {
                 EmptyStateView(
                     systemImage: "calendar.badge.plus",
-                    title: "Bạn chưa có lượt đặt máy nào",
-                    subtitle: "Chọn thiết bị từ danh mục hoặc quét mã QR trên máy để đặt lịch sử dụng."
+                    title: "Chưa có lượt đặt máy nào",
+                    subtitle: "Chọn một thiết bị hoặc quét mã QR để đặt lịch vận hành."
                 )
             }
-            .refreshable {
-                await loadEquipment()
-            }
+            .refreshable { await loadEquipment() }
         } else {
             List {
                 ForEach(myBookings) { booking in
-                    let machine = machines.first(where: { $0.id == booking.machineId })
-                    VStack(alignment: .leading, spacing: 8) {
+                    let machine = machines.first { $0.id == booking.machineId }
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(machine?.name ?? "Thiết bị thí nghiệm")
+                            Text(machine?.name ?? booking.machineId)
                                 .font(.headline)
                                 .foregroundColor(AppTheme.textPrimary)
                             Spacer()
-                            StatusPill(
-                                text: bookingStatusText(booking.status),
-                                color: bookingStatusColor(booking.status)
-                            )
+                            StatusPill(text: bookingStatusLabel(booking.status), color: bookingStatusColor(booking.status))
                         }
-
                         Text("\(DateFormatting.formatDateTime(booking.startsAt)) → \(DateFormatting.formatDateTime(booking.endsAt))")
                             .font(.caption)
                             .foregroundColor(AppTheme.info)
@@ -235,43 +310,29 @@ struct EquipmentDirectoryView: View {
                             Text(notes)
                                 .font(.caption)
                                 .foregroundColor(AppTheme.textSecondary)
-                                .lineLimit(2)
                         }
 
-                        if booking.status == "scheduled" || booking.status == "active" {
-                            HStack(spacing: 8) {
-                                if booking.status == "scheduled" {
-                                    Button("Nhận máy") {
-                                        Task { await performBookingAction("/api/bookings/\(booking.id)/check-in") }
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(AppTheme.success)
-
-                                    Button("Hủy lịch") {
-                                        Task { await performBookingAction("/api/bookings/\(booking.id)/cancel") }
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .tint(AppTheme.danger)
-                                } else if booking.status == "active" {
-                                    Button("Trả máy") {
-                                        Task {
-                                            await performCheckOut(bookingId: booking.id)
-                                        }
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(AppTheme.primary)
+                        if let machine = machine {
+                            NavigationLink {
+                                MachineDetailView(
+                                    machine: machine,
+                                    bookings: myBookings.filter { $0.machineId == machine.id },
+                                    trainingRecords: trainingRecords,
+                                    consumables: consumables.filter { $0.machineId == machine.id }
+                                ) {
+                                    Task { await loadEquipment() }
                                 }
+                            } label: {
+                                Text("Mở điều khiển thiết bị →")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundColor(AppTheme.primary)
                             }
-                            .font(.caption.weight(.bold))
+                            .padding(.top, 2)
                         }
                     }
                     .padding(14)
                     .background(AppTheme.surface)
                     .cornerRadius(14)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(AppTheme.border, lineWidth: 1)
-                    )
                     .listRowBackground(AppTheme.background)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -279,49 +340,17 @@ struct EquipmentDirectoryView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .refreshable {
-                await loadEquipment()
-            }
+            .refreshable { await loadEquipment() }
         }
     }
 
-    private func machineStatusText(_ s: String) -> String {
-        switch s {
-        case "available": return "Sẵn sàng"
-        case "in_use": return "Đang dùng"
-        case "booked": return "Đã đặt"
-        case "maintenance_pending": return "Bảo trì"
-        case "offline": return "Ngưng"
-        default: return s
-        }
-    }
-
-    private func machineStatusColor(_ s: String) -> Color {
-        switch s {
-        case "available": return AppTheme.success
-        case "in_use", "booked": return AppTheme.info
-        case "maintenance_pending": return AppTheme.warning
-        default: return AppTheme.danger
-        }
-    }
-
-    private func bookingStatusText(_ s: String) -> String {
-        switch s {
-        case "scheduled": return "Đã đặt"
-        case "active": return "Đang chạy"
-        case "completed": return "Hoàn thành"
-        case "canceled": return "Đã hủy"
-        default: return s
-        }
-    }
-
-    private func bookingStatusColor(_ s: String) -> Color {
-        switch s {
-        case "scheduled": return AppTheme.info
-        case "active": return AppTheme.success
-        case "completed": return AppTheme.textSecondary
-        default: return AppTheme.danger
-        }
+    private func applyPayload(_ res: MobileEquipmentResponse) {
+        machines = res.machines
+        myBookings = res.myBookings
+        activeBookings = res.activeBookings ?? []
+        orgUnits = res.orgUnits ?? []
+        trainingRecords = res.trainingRecords ?? []
+        consumables = res.consumables ?? []
     }
 
     private func loadEquipment() async {
@@ -336,50 +365,49 @@ struct EquipmentDirectoryView: View {
                 baseURL: auth.serverURL,
                 token: token
             )
-            machines = res.machines
-            myBookings = res.myBookings
+            applyPayload(res)
             DiskCache.save(res, key: cacheKey)
-        } catch APIError.unauthorized {
-            auth.signOut()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    private func performBookingAction(_ path: String) async {
-        guard let token = auth.token else { return }
-        errorMessage = nil
-        do {
-            try await APIClient.shared.send(
-                path,
-                method: "POST",
-                baseURL: auth.serverURL,
-                token: token
-            )
-            await loadEquipment()
-        } catch {
-            errorMessage = error.localizedDescription
+    private func dynamicStatusLabel(_ status: String) -> String {
+        switch status {
+        case "available": return "Sẵn sàng"
+        case "in_use": return "Đang chạy"
+        case "booked": return "Đã đặt"
+        case "maintenance_pending": return "Bảo trì"
+        case "offline": return "Ngưng"
+        default: return status
         }
     }
 
-    private func performCheckOut(bookingId: String) async {
-        guard let token = auth.token else { return }
-        errorMessage = nil
-        do {
-            try await APIClient.shared.send(
-                "/api/bookings/\(bookingId)/check-out",
-                method: "POST",
-                body: CheckOutRequest(
-                    publicNote: "Hoàn thành ca từ ứng dụng iOS",
-                    consumablesUsed: "",
-                    issueReported: false
-                ),
-                baseURL: auth.serverURL,
-                token: token
-            )
-            await loadEquipment()
-        } catch {
-            errorMessage = error.localizedDescription
+    private func dynamicStatusColor(_ status: String) -> Color {
+        switch status {
+        case "available": return AppTheme.success
+        case "in_use", "booked": return AppTheme.info
+        case "maintenance_pending": return AppTheme.warning
+        default: return AppTheme.danger
+        }
+    }
+
+    private func bookingStatusLabel(_ status: String) -> String {
+        switch status {
+        case "active": return "Đang sử dụng"
+        case "scheduled": return "Đã đặt lịch"
+        case "completed": return "Hoàn tất"
+        case "canceled": return "Đã hủy"
+        default: return status
+        }
+    }
+
+    private func bookingStatusColor(_ status: String) -> Color {
+        switch status {
+        case "active": return AppTheme.info
+        case "scheduled": return AppTheme.warning
+        case "completed": return AppTheme.success
+        default: return AppTheme.danger
         }
     }
 }

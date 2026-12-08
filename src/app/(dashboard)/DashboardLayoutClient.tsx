@@ -104,8 +104,6 @@ export default function DashboardLayoutClient({
 
   const [isQrDomain, setIsQrDomain] = useState(false);
   const [isI4tHost, setIsI4tHost] = useState(false);
-  const [isEmbeddedMobile, setIsEmbeddedMobile] = useState(false);
-  const [isNativeIos, setIsNativeIos] = useState(false);
   const [equipAdminMenuOpen, setEquipAdminMenuOpen] = useState(false);
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -116,22 +114,8 @@ export default function DashboardLayoutClient({
       if (host.endsWith(".i4t.pro.vn") || host === "i4t.pro.vn") {
         setIsI4tHost(true);
       }
-      const inIframe = window.self !== window.top;
-      const hasSimParam = window.location.search.includes("mobileSim=1");
-      const nativeBridge = Boolean((window as unknown as { __UTT_NATIVE_IOS__?: boolean }).__UTT_NATIVE_IOS__);
-      setIsEmbeddedMobile(inIframe || hasSimParam || nativeBridge);
-      setIsNativeIos(nativeBridge);
     }
   }, []);
-
-  const handleOpenQuickQr = () => {
-    const win = window as unknown as { uttOpenNativeQr?: () => void };
-    if (typeof win.uttOpenNativeQr === "function") {
-      win.uttOpenNativeQr();
-      return;
-    }
-    window.location.href = "/hub";
-  };
 
   const isEquipOrQr = Boolean(pathname === "/hub" || isQrDomain);
   const effectiveRoleLower = String(impersonatedRole || profile?.role || session?.user?.role || "").toLowerCase();
@@ -550,10 +534,9 @@ export default function DashboardLayoutClient({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleOpenQuickQr}
-                  className={isNativeIos ? undefined : styles.mobileQrQuickBtn}
+                <Link
+                  href="/hub"
+                  className={styles.mobileQrQuickBtn}
                   title={language === "vi" ? "Quét mã QR Thiết bị" : "Scan Equipment QR"}
                   style={{
                     display: "inline-flex",
@@ -568,14 +551,13 @@ export default function DashboardLayoutClient({
                     color: "#38bdf8",
                     fontSize: "0.75rem",
                     fontWeight: 700,
-                    cursor: "pointer",
+                    textDecoration: "none",
                     flexShrink: 0,
                   }}
                 >
                   <QrCode size={14} />
-                </button>
+                </Link>
 
-                {!isEmbeddedMobile && (
                 <Link
                   href="/mobile-preview"
                   className="hide-on-mobile"
@@ -598,7 +580,6 @@ export default function DashboardLayoutClient({
                   <Smartphone size={14} />
                   <span>{language === "vi" ? "Giả lập iOS" : "iOS Sim"}</span>
                 </Link>
-                )}
 
                 <NotificationBell onSelectTask={handleSelectTaskFromNotification} />
 
@@ -728,10 +709,9 @@ export default function DashboardLayoutClient({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleOpenQuickQr}
-                  className={isNativeIos ? undefined : styles.mobileQrQuickBtn}
+                <Link
+                  href="/hub"
+                  className={styles.mobileQrQuickBtn}
                   title={language === "vi" ? "Quét mã QR Thiết bị" : "Scan Equipment QR"}
                   style={{
                     display: "inline-flex",
@@ -746,14 +726,13 @@ export default function DashboardLayoutClient({
                     color: "#38bdf8",
                     fontSize: "0.75rem",
                     fontWeight: 700,
-                    cursor: "pointer",
+                    textDecoration: "none",
                     flexShrink: 0,
                   }}
                 >
                   <QrCode size={14} />
-                </button>
+                </Link>
 
-                {!isEmbeddedMobile && (
                 <Link
                   href="/mobile-preview"
                   className="hide-on-mobile"
@@ -776,7 +755,6 @@ export default function DashboardLayoutClient({
                   <Smartphone size={14} />
                   <span>{language === "vi" ? "Giả lập iOS" : "iOS Sim"}</span>
                 </Link>
-                )}
 
                 <NotificationBell onSelectTask={handleSelectTaskFromNotification} />
                 

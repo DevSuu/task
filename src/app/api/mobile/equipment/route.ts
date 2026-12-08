@@ -69,6 +69,10 @@ export async function GET(request: Request) {
       (booking) => booking.status === "scheduled" || booking.status === "active",
     );
 
+    const myTrainingRecords = data.trainingRecords.filter(
+      (record) => record.userId === actor.id,
+    );
+
     return NextResponse.json({
       currentUser: actor,
       matchedMachine,
@@ -76,6 +80,8 @@ export async function GET(request: Request) {
       myBookings,
       activeBookings,
       orgUnits: data.orgUnits,
+      trainingRecords: myTrainingRecords,
+      consumables: data.consumables,
     });
   } catch (error) {
     if (error instanceof AuthError) {

@@ -22,15 +22,21 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
 
   const authMiddleware = withAuth(
     function middleware(authedReq) {
-      if (
-        bearerToken &&
-        !authedReq.cookies.has("__Secure-next-auth.session-token") &&
-        !authedReq.cookies.has("next-auth.session-token")
-      ) {
+      if (bearerToken) {
         const requestHeaders = new Headers(authedReq.headers);
-        const existingCookie = requestHeaders.get("cookie");
+        const rawCookie = requestHeaders.get("cookie") || "";
+        const filteredCookie = rawCookie
+          .split(";")
+          .map((part) => part.trim())
+          .filter(
+            (part) =>
+              part.length > 0 &&
+              !part.startsWith("next-auth.session-token=") &&
+              !part.startsWith("__Secure-next-auth.session-token="),
+          )
+          .join("; ");
         const authCookies = `__Secure-next-auth.session-token=${bearerToken}; next-auth.session-token=${bearerToken}`;
-        requestHeaders.set("cookie", existingCookie ? `${existingCookie}; ${authCookies}` : authCookies);
+        requestHeaders.set("cookie", filteredCookie ? `${filteredCookie}; ${authCookies}` : authCookies);
         return NextResponse.next({
           request: {
             headers: requestHeaders,
@@ -44,6 +50,7 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
         authorized: async ({ req: authReq, token }) => {
           const path = authReq.nextUrl.pathname;
           if (
+            path.startsWith("/api/orgs") ||
             path.startsWith("/utt-logo") ||
             path.startsWith("/logo-") ||
             path.startsWith("/icon-") ||
@@ -87,6 +94,6 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
 
 export const config = {
   matcher: [
-    "/((?!login|register|forgot-password|reset-password|mobile-preview|_next/static|_next/image|favicon.ico|api/auth|api/mobile/auth|api/orgs|api/calendar/ics|manifest.json|sw.js|apple-touch-icon.png|equipment-images/.*|utt-logo.*|logo-.*|icon-.*|.*\\.svg|.*\\.ico|.*\\.png|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)",
+    "/((?!login|register|forgot-password|reset-password|mobile-preview|_next/static|_next/image|favicon.ico|api/auth|api/mobile/auth|api/calendar/ics|manifest.json|sw.js|apple-touch-icon.png|equipment-images/.*|utt-logo.*|logo-.*|icon-.*|.*\\.svg|.*\\.ico|.*\\.png|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)",
   ],
 };

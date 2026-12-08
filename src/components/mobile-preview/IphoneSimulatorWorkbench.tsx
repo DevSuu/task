@@ -1,542 +1,381 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowRight,
-  BatteryFull,
-  Camera,
-  CheckCircle2,
-  ExternalLink,
-  Layers,
-  QrCode,
-  RefreshCw,
-  RotateCw,
-  Shield,
-  Signal,
-  Smartphone,
-  Wifi,
-} from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { loadStoredSimAuth, saveStoredSimAuth, simRequest } from "./api";
 import styles from "./iphone-simulator.module.css";
-import { extractQrToken, withSimParam } from "./api";
-import {
-  DEVICE_PRESETS,
-  QUICK_JUMP_MODULES,
-  type DevicePresetId,
-  type EquipmentPayload,
-  type MachineItem,
-} from "./types";
+import { NativeSimCalendarTab } from "./NativeSimCalendarTab";
+import { NativeSimEquipmentTab, NativeSimQrTab } from "./NativeSimEquipAndQrTab";
+import { NativeSimTasksTab } from "./NativeSimTasksTab";
+import { NativeSimWorkspaceTab } from "./NativeSimWorkspaceTab";
+import { SimApiTraceItem, SimTabKey, SimUser, SimWorkspaceModule } from "./types";
 
-const MODULE_GROUPS = [
-  "Công việc",
-  "Cơ sở vật chất",
-  "Hiệu suất & Nhân sự",
-  "Quản trị",
-] as const;
+type DevicePreset = "15pro" | "16promax" | "se";
+
+const PRESETS: Record<DevicePreset, { label: string; width: number; height: number }> = {
+  "15pro": { label: "iPhone 15 Pro", width: 393, height: 852 },
+  "16promax": { label: "iPhone 16 Pro Max", width: 430, height: 932 },
+  se: { label: "iPhone SE", width: 375, height: 667 },
+};
 
 export function IphoneSimulatorWorkbench() {
-  const [presetId, setPresetId] = useState<DevicePresetId>("iphone15pro");
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<SimUser | null>(null);
+  const [activeTab, setActiveTab] = useState<SimTabKey>("tasks");
+  const [workspaceModule, setWorkspaceModule] = useState<SimWorkspaceModule>("menu");
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // Device Controls
+  const [preset, setPreset] = useState<DevicePreset>("15pro");
+  const [scale, setScale] = useState<number>(0.88);
   const [landscape, setLandscape] = useState(false);
-  const [zoom, setZoom] = useState<0.85 | 1>(1);
-  const [currentPath, setCurrentPath] = useState<string>("/dashboard");
-  const [iframeSrc, setIframeSrc] = useState<string>(withSimParam("/dashboard"));
-  const [clockText, setClockText] = useState("09:41");
 
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const qrSectionRef = useRef<HTMLDivElement | null>(null);
+  // Login State
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Simulated Hardware QR Scanner State
-  const [machines, setMachines] = useState<MachineItem[]>([]);
-  const [machinesLoading, setMachinesLoading] = useState(true);
-  const [manualQr, setManualQr] = useState("");
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState("");
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-
-  const preset = DEVICE_PRESETS.find((p) => p.id === presetId) ?? DEVICE_PRESETS[0];
-  const screenWidth = landscape ? preset.height : preset.width;
-  const screenHeight = landscape ? preset.width : preset.height;
-
-  const navigateSimulator = useCallback((path: string) => {
-    const clean = path.startsWith("/") ? path : `/${path}`;
-    const target = withSimParam(clean);
-    setCurrentPath(clean);
-    setIframeSrc(target);
-    if (iframeRef.current?.contentWindow) {
-      try {
-        iframeRef.current.contentWindow.location.assign(target);
-      } catch {
-        setIframeSrc(target);
-      }
-    }
+  // Telemetry Trace
+  const [traces, setTraces] = useState<SimApiTraceItem[]>([]);
+  const pushTrace = useCallback((item: SimApiTraceItem) => {
+    setTraces((prev) => [item, ...prev].slice(0, 25));
   }, []);
 
-  const openQrTokenInPhone = useCallback(
-    (rawTokenOrUrl: string) => {
-      const token = extractQrToken(rawTokenOrUrl);
-      if (!token) return;
-      navigateSimulator(`/scan/${encodeURIComponent(token)}`);
-    },
-    [navigateSimulator],
-  );
-
-  // Clock ticker for iOS status bar
   useEffect(() => {
-    const updateClock = () => {
-      setClockText(
-        new Date().toLocaleTimeString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }),
-      );
-    };
-    updateClock();
-    const timer = window.setInterval(updateClock, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Load real equipment QR directory for instant 1-tap QR testing
-  useEffect(() => {
-    let cancelled = false;
-    async function loadMachines() {
-      setMachinesLoading(true);
-      try {
-        let authHeader: Record<string, string> = {};
-        const tokenRes = await fetch("/api/mobile/auth/from-web-session", {
-          method: "POST",
-          credentials: "include",
-        });
-        if (tokenRes.ok) {
-          const authJson = (await tokenRes.json()) as { token?: string };
-          if (authJson.token) {
-            authHeader = { Authorization: `Bearer ${authJson.token}` };
+    const saved = loadStoredSimAuth();
+    if (saved.token && saved.user) {
+      setToken(saved.token);
+      setUser(saved.user);
+      void simRequest<{ user: SimUser }>("/api/mobile/auth/login", { token: saved.token, onTrace: pushTrace })
+        .then((res) => {
+          if (res.user) {
+            setUser(res.user);
+            saveStoredSimAuth(saved.token, res.user);
           }
-        }
-        const eqRes = await fetch("/api/mobile/equipment", {
-          headers: authHeader,
-          credentials: "include",
+        })
+        .catch(() => {
+          saveStoredSimAuth(null, null);
+          setToken(null);
+          setUser(null);
         });
-        if (eqRes.ok && !cancelled) {
-          const payload = (await eqRes.json()) as EquipmentPayload;
-          setMachines(Array.isArray(payload.machines) ? payload.machines : []);
-        }
-      } catch {
-        // Optional helper list; ignored if signed out
-      } finally {
-        if (!cancelled) setMachinesLoading(false);
-      }
     }
-    void loadMachines();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [pushTrace]);
 
-  // Listen for QR button taps inside simulated iframe
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data && (event.data as { type?: string }).type === "utt-open-qr") {
-        qrSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-    };
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, []);
-
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, [stopCamera]);
-
-  const startCamera = async () => {
-    setCameraError("");
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError("Trình duyệt không hỗ trợ webcam. Hãy chọn tem QR máy bên dưới.");
-      return;
-    }
+  const handleSyncWebSession = async () => {
+    setAuthLoading(true);
+    setAuthError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
+      const started = performance.now();
+      const res = await fetch("/api/mobile/auth/from-web-session", { method: "POST", credentials: "include" });
+      const elapsed = Math.round(performance.now() - started);
+      pushTrace({
+        id: `${Date.now()}-sync`,
+        method: "POST",
+        path: "/api/mobile/auth/from-web-session",
+        status: res.status,
+        ms: elapsed,
+        at: new Date().toLocaleTimeString("vi-VN", { hour12: false }),
       });
-      streamRef.current = stream;
-      setCameraActive(true);
-      window.setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => {});
-        }
-      }, 60);
-    } catch {
-      setCameraError("Không truy cập được webcam PC. Dùng nút chọn máy bên dưới để giả lập quét QR.");
-    }
-  };
-
-  useEffect(() => {
-    if (!cameraActive || !videoRef.current) return;
-    const Detector = (
-      window as unknown as {
-        BarcodeDetector?: new (opts: { formats: string[] }) => {
-          detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
-        };
+      const json = (await res.json()) as { token?: string; user?: SimUser; error?: string };
+      if (!res.ok || !json.token || !json.user) {
+        throw new Error(json.error || "Chưa đăng nhập phiên Web trên trình duyệt này.");
       }
-    ).BarcodeDetector;
-    if (!Detector) return;
-    const detector = new Detector({ formats: ["qr_code"] });
-    const timer = window.setInterval(async () => {
-      if (!videoRef.current || videoRef.current.readyState < 2) return;
-      try {
-        const codes = await detector.detect(videoRef.current);
-        const raw = codes[0]?.rawValue;
-        if (raw) {
-          stopCamera();
-          openQrTokenInPhone(raw);
-        }
-      } catch {
-        // Ignore transient decode frame errors
-      }
-    }, 600);
-    return () => window.clearInterval(timer);
-  }, [cameraActive, stopCamera, openQrTokenInPhone]);
-
-  const handleIframeLoad = () => {
-    try {
-      const win = iframeRef.current?.contentWindow as
-        | (Window & {
-            __UTT_NATIVE_IOS__?: boolean;
-            uttOpenNativeQr?: () => void;
-          })
-        | null
-        | undefined;
-      if (!win) return;
-      win.__UTT_NATIVE_IOS__ = true;
-      win.uttOpenNativeQr = () => {
-        window.postMessage({ type: "utt-open-qr" }, window.location.origin);
-      };
-      const cleanPath = win.location.pathname || "/dashboard";
-      setCurrentPath(cleanPath);
-    } catch {
-      // Cross-origin redirect guard (e.g. Google OAuth)
+      saveStoredSimAuth(json.token, json.user);
+      setToken(json.token);
+      setUser(json.user);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : "Lỗi đồng bộ phiên");
+    } finally {
+      setAuthLoading(false);
     }
   };
 
-  const handleBack = () => {
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthError(null);
     try {
-      iframeRef.current?.contentWindow?.history.back();
-    } catch {
-      // ignore
+      const res = await simRequest<{ token: string; user: SimUser }>("/api/mobile/auth/login", {
+        method: "POST",
+        body: { email: email.trim(), password },
+        onTrace: pushTrace,
+      });
+      saveStoredSimAuth(res.token, res.user);
+      setToken(res.token);
+      setUser(res.user);
+      setPassword("");
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Sai tài khoản hoặc mật khẩu");
+    } finally {
+      setAuthLoading(false);
     }
   };
 
-  const handleForward = () => {
-    try {
-      iframeRef.current?.contentWindow?.history.forward();
-    } catch {
-      // ignore
-    }
+  const handleSignOut = () => {
+    saveStoredSimAuth(null, null);
+    setToken(null);
+    setUser(null);
+    setWorkspaceModule("menu");
   };
 
-  const handleReload = () => {
-    try {
-      iframeRef.current?.contentWindow?.location.reload();
-    } catch {
-      setIframeSrc(withSimParam(currentPath));
-    }
-  };
+  const dims = PRESETS[preset];
+  const frameWidth = landscape ? dims.height : dims.width;
+  const frameHeight = landscape ? dims.width : dims.height;
 
   return (
     <div className={styles.workbench}>
-      <header className={styles.toolbar}>
-        <div className={styles.toolbarLeft}>
-          <Link href="/dashboard" className={styles.backLink}>
-            <ArrowLeft size={15} /> Về Web App
+      <div className={styles.stagePanel}>
+        <div className={styles.topBar}>
+          <span className={styles.brandBadge}>
+            📱 iPhone Native SwiftUI Mirror (Zero WebView • Zero iframe)
+          </span>
+          <Link href="/tasks" className={styles.backLink}>
+            ← Quay lại giao diện Web
           </Link>
-          <div className={styles.brandGroup}>
-            <span className={styles.brandBadge}>
-              <Smartphone size={12} /> Full Parity Simulator
-            </span>
-            <span className={styles.brandTitle}>UTT-Smart iOS 1:1 (Live Web App)</span>
-          </div>
         </div>
 
-        <div className={styles.toolbarControls}>
-          <select
-            className={styles.selectInput}
-            value={presetId}
-            onChange={(e) => setPresetId(e.target.value as DevicePresetId)}
-            aria-label="Chọn dòng iPhone"
-          >
-            {DEVICE_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            className={styles.controlBtn}
-            onClick={() => setLandscape((v) => !v)}
-          >
-            <RotateCw size={14} /> {landscape ? "Ngang" : "Dọc"}
-          </button>
-
-          <button
-            type="button"
-            className={styles.controlBtn}
-            onClick={() => setZoom((z) => (z === 1 ? 0.85 : 1))}
-          >
-            Zoom: {Math.round(zoom * 100)}%
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.controlBtn} ${styles.controlBtnPrimary}`}
-            onClick={handleReload}
-          >
-            <RefreshCw size={14} /> Tải lại màn hình
-          </button>
-        </div>
-      </header>
-
-      <main className={styles.stage}>
-        <div
-          className={styles.phoneScaleWrap}
-          style={{
-            transform: `scale(${zoom})`,
-            marginBottom: zoom < 1 ? `${(zoom - 1) * screenHeight}px` : undefined,
-          }}
-        >
+        <div className={styles.phoneScaleWrap} style={{ transform: `scale(${scale})` }}>
           <div
-            className={`${styles.phoneChassis} ${preset.classicBezel ? styles.phoneChassisClassic : ""}`}
+            className={styles.iphoneChassis}
+            style={{ width: frameWidth + 24, height: frameHeight + 24 }}
           >
-            <div className={styles.sideBtnVolUp} />
-            <div className={styles.sideBtnVolDown} />
-            <div className={styles.sideBtnPower} />
-
-            <div
-              className={`${styles.phoneScreen} ${preset.classicBezel ? styles.phoneScreenClassic : ""}`}
-              style={{ width: screenWidth, height: screenHeight }}
-            >
+            <div className={styles.iphoneScreenShell}>
               <div className={styles.statusBar}>
-                <span>{clockText}</span>
-                {!preset.classicBezel && !landscape && (
-                  <div className={styles.dynamicIsland}>
-                    <div className={styles.islandLens} />
-                  </div>
-                )}
-                <div className={styles.statusIcons}>
-                  <Signal size={13} />
-                  <Wifi size={13} />
-                  <BatteryFull size={15} />
-                </div>
+                <span>{new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>
+                <div className={styles.dynamicIsland} />
+                <span>5G • 100%</span>
               </div>
 
-              <iframe
-                ref={iframeRef}
-                src={iframeSrc}
-                onLoad={handleIframeLoad}
-                className={styles.liveFrame}
-                title="UTT-Smart iOS Live Simulator"
-              />
+              <div className={styles.appViewport}>
+                {!token || !user ? (
+                  /* Native SwiftUI Login View Mirror */
+                  <div className={styles.scrollBody} style={{ justifyContent: "center", padding: 24 }}>
+                    <div style={{ textAlign: "center", marginBottom: 18 }}>
+                      <div style={{ fontSize: 38, marginBottom: 6 }}>🏛</div>
+                      <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: "#fff" }}>UTT SmartLab</h2>
+                      <p style={{ margin: "4px 0 0", fontSize: 12, color: "#94a3b8" }}>
+                        Native iOS Client • Keychain JWT Auth
+                      </p>
+                    </div>
 
-              <div className={styles.homeIndicator} />
+                    <button
+                      type="button"
+                      className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
+                      style={{ justifyContent: "center", padding: "12px 14px", fontSize: 13, marginBottom: 10 }}
+                      onClick={() => void handleSyncWebSession()}
+                      disabled={authLoading}
+                    >
+                      {authLoading ? "Đang đồng bộ..." : "⚡ Đồng bộ Token Web (1 chạm)"}
+                    </button>
+
+                    <div style={{ textAlign: "center", fontSize: 11, color: "#64748b", margin: "6px 0" }}>
+                      — Hoặc đăng nhập trực tiếp bằng JWT —
+                    </div>
+
+                    <form onSubmit={handlePasswordLogin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                      <input
+                        className={styles.simInput}
+                        type="email"
+                        placeholder="Email UTT..."
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                      />
+                      <input
+                        className={styles.simInput}
+                        type="password"
+                        placeholder="Mật khẩu..."
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                      />
+                      {authError && <div style={{ fontSize: 11, color: "#f87171" }}>{authError}</div>}
+                      <button
+                        type="submit"
+                        className={styles.iconBtn}
+                        style={{ justifyContent: "center", padding: "11px 14px", fontSize: 13, background: "#20273f" }}
+                        disabled={authLoading}
+                      >
+                        Đăng nhập
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+                      {activeTab === "tasks" && (
+                        <NativeSimTasksTab token={token} currentUser={user} onTrace={pushTrace} />
+                      )}
+                      {activeTab === "calendar" && (
+                        <NativeSimCalendarTab token={token} currentUser={user} onTrace={pushTrace} />
+                      )}
+                      {activeTab === "qr" && (
+                        <NativeSimQrTab token={token} onTrace={pushTrace} />
+                      )}
+                      {activeTab === "equipment" && (
+                        <NativeSimEquipmentTab token={token} onTrace={pushTrace} />
+                      )}
+                      {activeTab === "workspace" && (
+                        <NativeSimWorkspaceTab
+                          token={token}
+                          currentUser={user}
+                          activeModule={workspaceModule}
+                          onModuleChange={setWorkspaceModule}
+                          onUnreadChange={setUnreadCount}
+                          onSignOut={handleSignOut}
+                          onTrace={pushTrace}
+                        />
+                      )}
+                    </div>
+
+                    <div className={styles.tabBar}>
+                      <button
+                        type="button"
+                        className={`${styles.tabItem} ${activeTab === "tasks" ? styles.tabItemActive : ""}`}
+                        onClick={() => setActiveTab("tasks")}
+                      >
+                        <span>☑</span>
+                        <span>Công việc</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.tabItem} ${activeTab === "calendar" ? styles.tabItemActive : ""}`}
+                        onClick={() => setActiveTab("calendar")}
+                      >
+                        <span>📅</span>
+                        <span>Lịch & Phòng</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.tabItem} ${activeTab === "qr" ? styles.tabItemActive : ""}`}
+                        onClick={() => setActiveTab("qr")}
+                      >
+                        <span>⌗</span>
+                        <span>Quét QR</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.tabItem} ${activeTab === "equipment" ? styles.tabItemActive : ""}`}
+                        onClick={() => setActiveTab("equipment")}
+                      >
+                        <span>⚙</span>
+                        <span>Thiết bị</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.tabItem} ${activeTab === "workspace" ? styles.tabItemActive : ""}`}
+                        onClick={() => {
+                          setActiveTab("workspace");
+                          setWorkspaceModule("menu");
+                        }}
+                      >
+                        <span>⊞</span>
+                        <span>Tổng hợp</span>
+                        {unreadCount > 0 && <span className={styles.tabBadge}>{unreadCount}</span>}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className={styles.homeIndicator}>
+                <div className={styles.homeBar} />
+              </div>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* PC Simulator Control, Quick Jump & Native Hardware QR Bridge */}
-        <aside className={styles.sidePanel}>
-          <div className={styles.sideCard}>
-            <h2 className={styles.sideHeading}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Layers size={15} color="#F97316" /> Điều hướng & Chuyển nhanh 19 phân hệ
-              </span>
-            </h2>
-
-            <div className={styles.navBarRow}>
+      {/* Right PC Workbench Telemetry & Quick Jump */}
+      <aside className={styles.sidePanel}>
+        <div className={styles.sideSection}>
+          <strong style={{ fontSize: 13, color: "#38bdf8" }}>Cấu hình khung iPhone Simulator</strong>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {(Object.keys(PRESETS) as DevicePreset[]).map((k) => (
               <button
+                key={k}
                 type="button"
-                className={styles.navIconBtn}
-                onClick={handleBack}
-                title="Quay lại"
+                className={`${styles.stagePill} ${preset === k ? styles.stagePillActive : ""}`}
+                onClick={() => setPreset(k)}
               >
-                <ArrowLeft size={15} />
+                {PRESETS[k].label}
               </button>
-              <button
-                type="button"
-                className={styles.navIconBtn}
-                onClick={handleForward}
-                title="Tiến tới"
-              >
-                <ArrowRight size={15} />
-              </button>
-              <button
-                type="button"
-                className={styles.navIconBtn}
-                onClick={handleReload}
-                title="Tải lại"
-              >
-                <RefreshCw size={14} />
-              </button>
-              <div className={styles.urlReadout} title={currentPath}>
-                {currentPath}
-              </div>
-              <a
-                href={currentPath}
-                target="_blank"
-                rel="noreferrer"
-                className={styles.navIconBtn}
-                title="Mở trang này ở tab mới"
-              >
-                <ExternalLink size={14} />
-              </a>
-            </div>
-
-            {MODULE_GROUPS.map((group) => {
-              const items = QUICK_JUMP_MODULES.filter((m) => m.group === group);
-              return (
-                <div key={group}>
-                  <div className={styles.moduleGroupLabel}>{group}</div>
-                  <div className={styles.moduleGrid}>
-                    {items.map((item) => {
-                      const active = currentPath === item.path;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => navigateSimulator(item.path)}
-                          className={`${styles.moduleBtn} ${active ? styles.moduleBtnActive : ""}`}
-                        >
-                          <span>{item.icon}</span>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {item.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
+            ))}
           </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12 }}>
+            <span>Thu phóng: {Math.round(scale * 100)}%</span>
+            <input
+              type="range"
+              min={0.65}
+              max={1.05}
+              step={0.02}
+              value={scale}
+              onChange={(e) => setScale(Number(e.target.value))}
+              style={{ flex: 1 }}
+            />
+            <button type="button" className={styles.iconBtn} onClick={() => setLandscape((v) => !v)}>
+              {landscape ? "Dọc" : "Ngang"}
+            </button>
+          </div>
+        </div>
 
-          <div className={styles.sideCard} ref={qrSectionRef}>
-            <h2 className={styles.sideHeading}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <QrCode size={15} color="#38BDF8" /> Giả lập Camera quét QR (iOS Native)
-              </span>
+        <div className={styles.sideSection}>
+          <strong style={{ fontSize: 13, color: "#f97316" }}>Nhảy nhanh tới màn hình Native</strong>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("tasks")}>Công việc (5 bước)</button>
+            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("calendar")}>Lịch & Phòng họp</button>
+            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("qr")}>Quét QR</button>
+            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("equipment")}>Thiết bị</button>
+            {(["roadmap", "pvc", "wiki", "analytics", "team", "admin"] as SimWorkspaceModule[]).map((m) => (
               <button
+                key={m}
                 type="button"
-                className={styles.secondaryBtn}
-                style={{ padding: "4px 10px", fontSize: 11.5 }}
-                onClick={() => (cameraActive ? stopCamera() : void startCamera())}
-              >
-                <Camera size={13} /> {cameraActive ? "Tắt Webcam" : "Bật Webcam"}
-              </button>
-            </h2>
-
-            {cameraActive && (
-              <video
-                ref={videoRef}
-                muted
-                playsInline
-                style={{
-                  width: "100%",
-                  height: 170,
-                  objectFit: "cover",
-                  borderRadius: 10,
-                  marginBottom: 8,
-                  background: "#000",
+                className={styles.iconBtn}
+                onClick={() => {
+                  setActiveTab("workspace");
+                  setWorkspaceModule(m);
                 }}
-              />
-            )}
-
-            {cameraError && (
-              <div style={{ fontSize: 11.5, color: "#FBBF24", marginBottom: 8 }}>
-                {cameraError}
-              </div>
-            )}
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                openQrTokenInPhone(manualQr);
-              }}
-              style={{ display: "flex", gap: 6 }}
-            >
-              <input
-                className={styles.input}
-                placeholder="Dán link QR hoặc token thiết bị..."
-                value={manualQr}
-                onChange={(e) => setManualQr(e.target.value)}
-              />
-              <button
-                type="submit"
-                className={styles.secondaryBtn}
-                style={{ background: "#f97316", borderColor: "#f97316", color: "#fff" }}
               >
-                Quét
+                {m.toUpperCase()}
               </button>
-            </form>
+            ))}
+          </div>
+        </div>
 
-            {machinesLoading ? (
-              <p className={styles.sideText} style={{ marginTop: 8 }}>
-                Đang tải danh sách mã QR thiết bị...
-              </p>
-            ) : machines.length > 0 ? (
-              <div className={styles.qrPickerList}>
-                {machines.slice(0, 8).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => openQrTokenInPhone(m.qrToken)}
-                    className={styles.qrPickerItem}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700 }}>{m.name}</div>
-                      <div style={{ fontSize: 11, color: "#94a3b8" }}>
-                        QR: {m.qrToken} {m.location ? `• ${m.location}` : ""}
-                      </div>
-                    </div>
-                    <CheckCircle2 size={15} color="#34D399" style={{ flexShrink: 0 }} />
-                  </button>
-                ))}
-              </div>
+        <div className={styles.sideSection}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: 13, color: "#34d399" }}>Nhật ký REST API (Bearer JWT)</strong>
+            <button type="button" className={styles.iconBtn} onClick={() => setTraces([])}>Xóa log</button>
+          </div>
+          <div className={styles.traceList}>
+            {traces.length === 0 ? (
+              <div style={{ fontSize: 11, color: "#64748b" }}>Chưa có request nào từ Simulator.</div>
             ) : (
-              <p className={styles.sideText} style={{ marginTop: 8 }}>
-                Đăng nhập trên màn hình iPhone để hiển thị danh sách quét nhanh tem QR thiết bị.
-              </p>
+              traces.map((tr) => (
+                <div key={tr.id} className={styles.traceItem}>
+                  <span style={{ color: tr.status < 400 ? "#34d399" : "#f87171", fontWeight: 700 }}>
+                    {tr.method} {tr.status}
+                  </span>
+                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#cbd5e1" }}>
+                    {tr.path}
+                  </span>
+                  <span style={{ color: "#64748b" }}>{tr.ms}ms</span>
+                </div>
+              ))
             )}
           </div>
+        </div>
 
-          <div className={styles.sideCard}>
-            <h2 className={styles.sideHeading}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Shield size={15} color="#34D399" /> 100% Đồng bộ Web & iPhone
-              </span>
-            </h2>
-            <p className={styles.sideText}>
-              Trình giả lập này chạy trực tiếp giao diện Web thật ở chế độ responsive iPhone — bao
-              gồm đủ thanh trạng thái Kanban (<strong>Pending</strong> / <strong>In Progress</strong>{" "}
-              / <strong>Review</strong> / <strong>External Review</strong> / <strong>Done</strong>),
-              AI Auto-Log, Focus Mode, Phòng họp, Lộ trình, PVCD, Wiki, Analytics và toàn bộ trang Quản trị.
-            </p>
+        <div className={styles.sideSection}>
+          <strong style={{ fontSize: 12 }}>Kiến trúc iOS Native thật (`ios/UTTSmart`)</strong>
+          <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5 }}>
+            • Ngôn ngữ: 100% SwiftUI + Combine + Charts + AVFoundation.<br />
+            • Đóng gói: XcodeGen (`ios/project.yml`) + GitHub Actions `macos-latest` xuất file Unsigned `.ipa` qua GitHub Releases.<br />
+            • Giao tiếp độc lập qua REST API + Bearer JWT giống Simulator bên trái.
           </div>
-        </aside>
-      </main>
+        </div>
+      </aside>
     </div>
   );
 }

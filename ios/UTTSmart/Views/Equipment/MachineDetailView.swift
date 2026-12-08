@@ -4,13 +4,18 @@ struct MachineDetailView: View {
     @EnvironmentObject var auth: AuthManager
     let machine: MachineItem
     let bookings: [BookingItem]
+    var trainingRecords: [TrainingRecordItem] = []
+    var consumables: [ConsumableItem] = []
     var onChanged: () -> Void
 
     @State private var showBookSheet: Bool = false
+    @State private var showWaitlistSheet: Bool = false
     @State private var showSOSSheet: Bool = false
     @State private var showZoomSheet: Bool = false
     @State private var showCheckOutSheet: Bool = false
     @State private var activeCheckOutBooking: BookingItem?
+    @State private var waitStart: Date = Date().addingTimeInterval(3600)
+    @State private var waitEnd: Date = Date().addingTimeInterval(7200)
     @State private var sosMessage: String = ""
     @State private var checkoutNote: String = ""
     @State private var checkoutConsumables: String = ""
@@ -23,6 +28,30 @@ struct MachineDetailView: View {
         bookings.first { $0.status == "active" || $0.status == "scheduled" }
     }
 
+    private var hasValidTraining: Bool {
+        let now = Date()
+        return trainingRecords.contains { rec in
+            let matchMachine = rec.machineId == machine.id || (rec.machineType != nil && rec.machineType == machine.type)
+            guard matchMachine else { return false }
+            if let exp = DateFormatting.parse(rec.expiresAt) {
+                return exp > now
+            }
+            return true
+        }
+    }
+
+    private var resolvedQuickStartURL: URL? {
+        guard let raw = machine.quickStartUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            return URL(string: raw)
+        }
+        let base = auth.serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let path = raw.hasPrefix("/") ? raw : "/\(raw)"
+        return URL(string: base + path)
+    }
+
     var body: some View {
         ZStack {
             AppTheme.background.ignoresSafeArea()
@@ -32,6 +61,7 @@ struct MachineDetailView: View {
                     heroImageCard
                     overviewCard
                     actionsCard
+                    trainingAndConsumablesCard
 
                     if !machine.sortedSpecs.isEmpty {
                         specsCard
@@ -69,6 +99,9 @@ struct MachineDetailView: View {
         }
         .sheet(isPresented: $showSOSSheet) {
             sosSheet
+        }
+        .sheet(isPresented: $showWaitlistSheet) {
+            waitlistSheet
         }
         .sheet(isPresented: $showCheckOutSheet) {
             checkOutSheet
@@ -157,6 +190,15 @@ struct MachineDetailView: View {
                 label: "Giờ chạy / Ngưỡng bảo trì",
                 value: String(format: "%.1f / %.0f giờ (Đệm %d phút)", machine.runtimeHours, machine.maintenanceThresholdHours, machine.bufferMinutes)
             )
+
+            if let guideURL = resolvedQuickStartURL {
+                Link(destination: guideURL) {
+                    Label("Mở tài liệu hướng dẫn vận hành nhanh", systemImage: "doc.text.magnifyingglass")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(AppTheme.info)
+                        .padding(.top, 4)
+                }
+            }
         }
         .padding(16)
         .background(AppTheme.surface)
@@ -218,10 +260,23 @@ struct MachineDetailView: View {
                             .disabled(isBusy)
                         } else if booking.status == "active" {
                             Button {
+                                Task { await extendBooking(booking.id, minutes: 30) }
+                            } label: {
+                                Label("Gia hạn +30p", systemImage: "clock.badge.checkmark")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 12)
+                                    .background(AppTheme.info.opacity(0.2))
+                                    .foregroundColor(AppTheme.info)
+                                    .cornerRadius(10)
+                            }
+                            .disabled(isBusy)
+
+                            Button {
                                 activeCheckOutBooking = booking
                                 showCheckOutSheet = true
                             } label: {
-                                Label("Trả máy / Kết thúc ca", systemImage: "stop.circle.fill")
+                                Label("Trả máy", systemImage: "stop.circle.fill")
                                     .font(.subheadline.weight(.bold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
@@ -252,15 +307,105 @@ struct MachineDetailView: View {
                 }
 
                 Button {
+                    showWaitlistSheet = true
+                } label: {
+                    Label("Hàng chờ", systemImage: "hourglass.badge.plus")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+                        .background(AppTheme.surfaceElevated)
+                        .foregroundColor(AppTheme.warning)
+                        .cornerRadius(12)
+                }
+
+                Button {
                     showSOSSheet = true
                 } label: {
-                    Label("Báo SOS", systemImage: "exclamationmark.triangle.fill")
+                    Label("SOS", systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.bold))
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                         .background(AppTheme.danger.opacity(0.18))
                         .foregroundColor(AppTheme.danger)
                         .cornerRadius(12)
+                }
+            }
+        }
+    }
+
+    private var trainingAndConsumablesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Chứng nhận & Vật tư tiêu hao", systemImage: "checkmark.shield.fill")
+                    .font(.headline)
+                    .foregroundColor(AppTheme.textPrimary)
+                Spacer()
+                StatusPill(
+                    text: hasValidTraining ? "Đã tập huấn" : "Chưa có chứng chỉ",
+                    color: hasValidTraining ? AppTheme.success : AppTheme.warning
+                )
+            }
+
+            if !hasValidTraining {
+                Text("Bạn chưa có hồ sơ tập huấn an toàn còn hạn cho loại thiết bị \"\(machine.type)\". Hãy liên hệ kỹ thuật viên hoặc cán bộ an toàn trước khi vận hành.")
+                    .font(.caption)
+                    .foregroundColor(AppTheme.warning)
+            }
+
+            if consumables.isEmpty {
+                Text("Không có vật tư tiêu hao riêng biệt cần theo dõi tồn kho.")
+                    .font(.caption)
+                    .foregroundColor(AppTheme.textSecondary)
+            } else {
+                Divider().background(AppTheme.border)
+                ForEach(consumables) { item in
+                    let isLow = item.stockLevel <= item.lowStockThreshold
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(AppTheme.textPrimary)
+                            Text("Ngưỡng cảnh báo: \(String(format: "%.1f", item.lowStockThreshold)) \(item.unit ?? "đơn vị")")
+                                .font(.caption2)
+                                .foregroundColor(AppTheme.textSecondary)
+                        }
+                        Spacer()
+                        StatusPill(
+                            text: "\(String(format: "%.1f", item.stockLevel)) \(item.unit ?? "")",
+                            color: isLow ? AppTheme.danger : AppTheme.success
+                        )
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(AppTheme.surface)
+        .cornerRadius(14)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(AppTheme.border, lineWidth: 1)
+        )
+    }
+
+    private var waitlistSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Đăng ký hàng chờ: \(machine.name)") {
+                    DatePicker("Từ lúc", selection: $waitStart, displayedComponents: [.date, .hourAndMinute])
+                    DatePicker("Đến lúc", selection: $waitEnd, displayedComponents: [.date, .hourAndMinute])
+                }
+            }
+            .navigationTitle("Vào hàng chờ")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Hủy") { showWaitlistSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đăng ký") {
+                        Task { await joinWaitlist() }
+                    }
+                    .disabled(isBusy || waitEnd <= waitStart)
                 }
             }
         }
@@ -471,6 +616,54 @@ struct MachineDetailView: View {
             sosMessage = ""
             showSOSSheet = false
             feedbackMessage = "Đã gửi cảnh báo SOS tới kỹ thuật viên phụ trách."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func extendBooking(_ bookingId: String, minutes: Int) async {
+        guard let token = auth.token else { return }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let res: ExtendBookingResponse = try await APIClient.shared.request(
+                "/api/bookings/\(bookingId)/extend",
+                method: "POST",
+                body: ExtendBookingRequest(minutes: minutes),
+                baseURL: auth.serverURL,
+                token: token
+            )
+            if res.canExtend {
+                feedbackMessage = "Đã gia hạn ca vận hành thêm \(minutes) phút."
+                onChanged()
+            } else {
+                errorMessage = "Không thể gia hạn vì có lịch đặt kế tiếp sát giờ."
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func joinWaitlist() async {
+        guard let token = auth.token else { return }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            try await APIClient.shared.send(
+                "/api/waitlist",
+                method: "POST",
+                body: CreateWaitlistRequest(
+                    machineId: machine.id,
+                    desiredStartsAt: DateFormatting.isoString(from: waitStart),
+                    desiredEndsAt: DateFormatting.isoString(from: waitEnd)
+                ),
+                baseURL: auth.serverURL,
+                token: token
+            )
+            showWaitlistSheet = false
+            feedbackMessage = "Đã đăng ký vào danh sách chờ thông báo."
         } catch {
             errorMessage = error.localizedDescription
         }

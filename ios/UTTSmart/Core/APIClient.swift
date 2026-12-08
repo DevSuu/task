@@ -107,10 +107,44 @@ final class APIClient {
         )
     }
 
+    func uploadMultipart<T: Decodable>(
+        _ path: String,
+        fields: [String: String],
+        files: [(field: String, fileName: String, mimeType: String, data: Data)],
+        baseURL: String,
+        token: String?
+    ) async throws -> T {
+        let boundary = "UTTSmartBoundary-\(UUID().uuidString)"
+        var body = Data()
+        for (key, value) in fields {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"\(key)\"\r\n\r\n".data(using: .utf8)!)
+            body.append("\(value)\r\n".data(using: .utf8)!)
+        }
+        for item in files {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"\(item.field)\"; filename=\"\(item.fileName)\"\r\n".data(using: .utf8)!)
+            body.append("Content-Type: \(item.mimeType)\r\n\r\n".data(using: .utf8)!)
+            body.append(item.data)
+            body.append("\r\n".data(using: .utf8)!)
+        }
+        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+
+        return try await performRequest(
+            path,
+            method: "POST",
+            bodyData: body,
+            contentType: "multipart/form-data; boundary=\(boundary)",
+            baseURL: baseURL,
+            token: token
+        )
+    }
+
     private func performRequest<T: Decodable>(
         _ path: String,
         method: String,
         bodyData: Data?,
+        contentType: String = "application/json",
         baseURL: String,
         token: String?
     ) async throws -> T {
@@ -135,7 +169,7 @@ final class APIClient {
         }
 
         if let bodyData = bodyData {
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue(contentType, forHTTPHeaderField: "Content-Type")
             req.httpBody = bodyData
         }
 
