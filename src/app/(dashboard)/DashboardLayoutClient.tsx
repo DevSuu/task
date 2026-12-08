@@ -9,7 +9,7 @@ import styles from "./layout.module.css";
 import NotificationBell from "@/components/NotificationBell";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import TaskDetailsModal from "@/components/TaskDetailsModal";
-import { Pin, Settings, ChevronDown, ChevronUp, SlidersHorizontal, GripVertical, CornerDownRight, LogOut, QrCode, CalendarDays, Layers, ExternalLink, ShieldCheck, Languages, X } from "lucide-react";
+import { Pin, Settings, ChevronDown, ChevronUp, SlidersHorizontal, GripVertical, CornerDownRight, LogOut, QrCode, CalendarDays, Layers, ExternalLink, ShieldCheck, Languages, Smartphone, X } from "lucide-react";
 import VisualTranslator from "@/components/VisualTranslator";
 
 interface TabItem {
@@ -533,6 +533,28 @@ export default function DashboardLayoutClient({
                   </button>
                 </div>
 
+                <Link
+                  href="/mobile-preview"
+                  title={language === "vi" ? "Mở giả lập iOS trên PC" : "Open PC iOS Simulator"}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "0.35rem 0.65rem",
+                    borderRadius: "10px",
+                    background: "rgba(249, 115, 22, 0.14)",
+                    border: "1px solid rgba(249, 115, 22, 0.35)",
+                    color: "#fb923c",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <Smartphone size={14} />
+                  <span>{language === "vi" ? "Giả lập iOS" : "iOS Sim"}</span>
+                </Link>
+
                 <NotificationBell onSelectTask={handleSelectTaskFromNotification} />
 
                 <div className={styles.userInfo}>
@@ -660,6 +682,28 @@ export default function DashboardLayoutClient({
                     VI
                   </button>
                 </div>
+
+                <Link
+                  href="/mobile-preview"
+                  title={language === "vi" ? "Mở giả lập iOS trên PC" : "Open PC iOS Simulator"}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "0.35rem 0.65rem",
+                    borderRadius: "10px",
+                    background: "rgba(249, 115, 22, 0.14)",
+                    border: "1px solid rgba(249, 115, 22, 0.35)",
+                    color: "#fb923c",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <Smartphone size={14} />
+                  <span>{language === "vi" ? "Giả lập iOS" : "iOS Sim"}</span>
+                </Link>
 
                 <NotificationBell onSelectTask={handleSelectTaskFromNotification} />
                 

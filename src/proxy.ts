@@ -87,6 +87,6 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
 
 export const config = {
   matcher: [
-    "/((?!login|register|forgot-password|reset-password|_next/static|_next/image|favicon.ico|api/auth|api/mobile/auth|api/orgs|api/calendar/ics|manifest.json|sw.js|apple-touch-icon.png|equipment-images/.*|utt-logo.*|logo-.*|icon-.*|.*\\.svg|.*\\.ico|.*\\.png|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)",
+    "/((?!login|register|forgot-password|reset-password|mobile-preview|_next/static|_next/image|favicon.ico|api/auth|api/mobile/auth|api/orgs|api/calendar/ics|manifest.json|sw.js|apple-touch-icon.png|equipment-images/.*|utt-logo.*|logo-.*|icon-.*|.*\\.svg|.*\\.ico|.*\\.png|.*\\.jpg|.*\\.jpeg|.*\\.webp).*)",
   ],
 };

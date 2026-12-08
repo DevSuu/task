@@ -2,11 +2,14 @@ name: Build Unsigned iOS IPA
 
 on:
   push:
-    branches:
-      - dev
-    paths:
-      - "ios/**"
+    tags:
+      - "ios-v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag phat hanh .ipa tuy chon (de trong se tu tao ios-v1.0.<run>)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -78,11 +81,23 @@ jobs:
           name: UTT-Smart-Unsigned-IPA
           path: ios/dist/UTT-Smart-Unsigned.ipa
 
+      - name: Resolve Release Tag
+        id: meta
+        run: |
+          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
+            TAG="${{ github.event.inputs.release_tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="ios-v1.0.${{ github.run_number }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Publish Direct Download Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ios-v1.0.${{ github.run_number }}
-          name: UTT-Smart iOS v1.0.${{ github.run_number }} (Unsigned IPA)
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: UTT-Smart iOS ${{ steps.meta.outputs.tag }} (Unsigned IPA)
           body: |
             Bản build tự động iOS Native (SwiftUI, arm64, Unsigned `.ipa`) từ commit `${{ github.sha }}`.
 

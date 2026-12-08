@@ -2,9 +2,22 @@ import { NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decode } from "next-auth/jwt";
 
-const { findUniqueMock, compareMock } = vi.hoisted(() => ({
+const { findUniqueMock, compareMock, getServerSessionMock } = vi.hoisted(() => ({
   findUniqueMock: vi.fn(),
   compareMock: vi.fn(),
+  getServerSessionMock: vi.fn(),
+}));
+
+vi.mock("next-auth/next", () => ({
+  getServerSession: getServerSessionMock,
+}));
+
+vi.mock("@/lib/auth", () => ({
+  authOptions: {},
+}));
+
+vi.mock("@/lib/security/csrf", () => ({
+  verifyCsrf: vi.fn(() => null),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -35,6 +48,7 @@ vi.mock("@/lib/security/rate-limit", () => ({
 }));
 
 import { POST } from "./auth/login/route";
+import { POST as FROM_WEB_POST } from "./auth/from-web-session/route";
 
 describe("POST /api/mobile/auth/login", () => {
   beforeEach(() => {
@@ -135,5 +149,62 @@ describe("POST /api/mobile/auth/login", () => {
 
     const response = await POST(request);
     expect(response.status).toBe(403);
+  });
+});
+
+describe("POST /api/mobile/auth/from-web-session", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXTAUTH_SECRET = "test-mobile-secret-key-32-chars-min";
+  });
+
+  it("returns 401 when no browser web session is present", async () => {
+    getServerSessionMock.mockResolvedValue(null);
+
+    const request = new Request("http://localhost:3000/api/mobile/auth/from-web-session", {
+      method: "POST",
+    });
+
+    const response = await FROM_WEB_POST(request);
+    expect(response.status).toBe(401);
+  });
+
+  it("exchanges active web session for a mobile Bearer JWT", async () => {
+    getServerSessionMock.mockResolvedValue({
+      user: { email: "GVA@UTT.EDU.VN" },
+    });
+    findUniqueMock.mockResolvedValue({
+      id: "user-123",
+      name: "Giảng viên A",
+      email: "gva@utt.edu.vn",
+      role: "Employee",
+      pvcRole: null,
+      equipHubRole: "lecturer",
+      department: "Khoa Công trình",
+      orgUnitId: "org-1",
+      disabled: false,
+      orgUnit: { name: "BM Đường Bộ", level: 3 },
+      managedUnits: [],
+      leaderships: [],
+    });
+
+    const request = new Request("http://localhost:3000/api/mobile/auth/from-web-session", {
+      method: "POST",
+    });
+
+    const response = await FROM_WEB_POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.token).toBeTypeOf("string");
+    expect(body.user.email).toBe("gva@utt.edu.vn");
+    expect(body.user.department).toBe("BM Đường Bộ");
+
+    const decoded = await decode({
+      token: body.token,
+      secret: process.env.NEXTAUTH_SECRET!,
+    });
+    expect(decoded?.id).toBe("user-123");
+    expect(decoded?.email).toBe("gva@utt.edu.vn");
   });
 });
