@@ -86,7 +86,7 @@ struct DirectoryResponse: Codable {
 
 // MARK: - Tasks, Boards, Subtasks, Attachments & Trash
 
-struct TaskIdRef: Codable {
+struct TaskIdRef: Codable, Hashable {
     let id: String
 }
 
