@@ -32,6 +32,7 @@ struct TaskDetailView: View {
     @State private var showExtensionPicker: Bool = false
     @State private var extensionDate: Date = Calendar.current.date(byAdding: .day, value: 2, to: Date()) ?? Date()
     @State private var selectedBlockerId: String = ""
+    @State private var detailSection: Int = 0
     @State private var isBusy: Bool = false
     @State private var errorMessage: String?
 
@@ -48,16 +49,28 @@ struct TaskDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     headerCard
-                    if task.status == "Review" && canApprove {
+                    if (task.status == "Review" || task.status == "External Review") && canApprove {
                         qaApprovalBanner
                     }
-                    actionsControlCard
                     statusCard
-                    dependenciesAndBoardsCard
-                    subtasksCard
-                    attachmentsCard
-                    commentsCard
-                    activityLogCard
+
+                    Picker("Phân mục", selection: $detailSection) {
+                        Text("Tổng quan").tag(0)
+                        Text("Trao đổi (\(comments.count))").tag(1)
+                        Text("Tệp (\(attachments.count))").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+
+                    if detailSection == 0 {
+                        actionsControlCard
+                        dependenciesAndBoardsCard
+                        subtasksCard
+                    } else if detailSection == 1 {
+                        commentsCard
+                    } else {
+                        attachmentsCard
+                        activityLogCard
+                    }
                 }
                 .padding(16)
             }

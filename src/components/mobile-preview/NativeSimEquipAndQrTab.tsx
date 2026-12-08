@@ -1,5 +1,6 @@
 "use client";
 
+import { Camera, Clock, Cpu, Play, QrCode, RefreshCw } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtDateTime, simRequest } from "./api";
 import styles from "./iphone-simulator.module.css";
@@ -24,16 +25,19 @@ interface EquipResponse {
   consumables?: SimConsumable[];
 }
 
-function dynamicStatusMeta(status: string): { label: string; color: string } {
+function dynamicStatusMeta(status: string): { label: string; color: string; category: string } {
   switch (status) {
     case "in_use":
-      return { label: "Đang chạy", color: "#38bdf8" };
-    case "maintenance":
-      return { label: "Bảo trì", color: "#f87171" };
+      return { label: "Đang dùng", color: "#38bdf8", category: "in_use" };
+    case "booked":
     case "reserved":
-      return { label: "Đã đặt", color: "#fbbf24" };
+      return { label: "Đã đặt lịch", color: "#fbbf24", category: "in_use" };
+    case "maintenance_pending":
+    case "maintenance":
+    case "offline":
+      return { label: "Bảo trì", color: "#f87171", category: "maintenance" };
     default:
-      return { label: "Sẵn sàng", color: "#34d399" };
+      return { label: "Sẵn sàng", color: "#34d399", category: "available" };
   }
 }
 
@@ -88,23 +92,23 @@ export function NativeSimMachineDetail({
         <button type="button" className={styles.iconBtn} onClick={onClose}>
           ‹ Quay lại
         </button>
-        <strong style={{ fontSize: 13 }}>Hồ sơ Thiết bị</strong>
+        <strong style={{ fontSize: 14 }}>Hồ sơ Thiết bị</strong>
         <span className={styles.pill} style={{ background: `${stMeta.color}25`, color: stMeta.color }}>
           {stMeta.label}
         </span>
       </div>
 
-      <div className={styles.scrollBody}>
+      <div className={styles.scrollBody} style={{ paddingBottom: 24 }}>
         {(machine.imageUrl || machine.thumbUrl) && (
           <img
             src={machine.imageUrl || machine.thumbUrl || ""}
             alt={machine.name}
-            style={{ width: "100%", height: 155, objectFit: "contain", borderRadius: 12, background: "#05070e" }}
+            style={{ width: "100%", height: 155, objectFit: "contain", borderRadius: 14, background: "#05070e" }}
           />
         )}
 
         <div className={styles.card}>
-          <strong style={{ fontSize: 15 }}>{machine.name}</strong>
+          <strong style={{ fontSize: 16 }}>{machine.name}</strong>
           <div style={{ fontSize: 12, color: "#38bdf8" }}>{machine.type} • {machine.location}</div>
           <div style={{ fontSize: 11, color: "#94a3b8" }}>
             Đơn vị: {machine.ownerUnitName || "—"} • KTV: {machine.leadTechnicianName || "—"}
@@ -113,30 +117,30 @@ export function NativeSimMachineDetail({
             Giờ chạy: {machine.runtimeHours.toFixed(1)} / {machine.maintenanceThresholdHours}h (Đệm {machine.bufferMinutes}p)
           </div>
           {machine.quickStartUrl && (
-            <a href={machine.quickStartUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "#38bdf8", fontWeight: 700 }}>
-              📖 Mở tài liệu hướng dẫn vận hành nhanh →
+            <a href={machine.quickStartUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#38bdf8", fontWeight: 700 }}>
+              📖 Mở hướng dẫn vận hành nhanh →
             </a>
           )}
         </div>
 
-        {feedback && <div style={{ fontSize: 11, color: "#34d399", fontWeight: 700 }}>{feedback}</div>}
-        {error && <div style={{ fontSize: 11, color: "#f87171", fontWeight: 700 }}>{error}</div>}
+        {feedback && <div style={{ fontSize: 12, color: "#34d399", fontWeight: 700 }}>{feedback}</div>}
+        {error && <div style={{ fontSize: 12, color: "#f87171", fontWeight: 700 }}>{error}</div>}
 
         {activeBooking && (
           <div className={styles.card} style={{ borderColor: "#38bdf8" }}>
-            <strong style={{ fontSize: 12, color: "#38bdf8" }}>
-              {activeBooking.status === "active" ? "Bạn đang vận hành ca máy này" : "Bạn có lịch đặt máy"}
+            <strong style={{ fontSize: 13, color: "#38bdf8" }}>
+              {activeBooking.status === "active" ? "Bạn đang vận hành ca máy này" : "Bạn đã đặt lịch máy này"}
             </strong>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>
               {fmtDateTime(activeBooking.startsAt)} → {fmtDateTime(activeBooking.endsAt)}
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", gap: 8 }}>
               {activeBooking.status === "scheduled" && (
                 <>
                   <button
                     type="button"
                     className={styles.iconBtn}
-                    style={{ flex: 1, justifyContent: "center", background: "#34d399", color: "#000" }}
+                    style={{ flex: 1, minHeight: 42, justifyContent: "center", background: "#34d399", color: "#000", borderColor: "#34d399" }}
                     onClick={async () => {
                       try {
                         await simRequest(`/api/bookings/${activeBooking.id}/check-in`, { method: "POST", token, onTrace });
@@ -147,12 +151,12 @@ export function NativeSimMachineDetail({
                       }
                     }}
                   >
-                    Nhận máy
+                    ▶ Nhận máy
                   </button>
                   <button
                     type="button"
                     className={styles.iconBtn}
-                    style={{ color: "#f87171" }}
+                    style={{ minHeight: 42, color: "#f87171" }}
                     onClick={async () => {
                       await simRequest(`/api/bookings/${activeBooking.id}/cancel`, { method: "POST", token, onTrace });
                       setFeedback("Đã hủy lịch.");
@@ -168,7 +172,7 @@ export function NativeSimMachineDetail({
                   <button
                     type="button"
                     className={styles.iconBtn}
-                    style={{ color: "#38bdf8" }}
+                    style={{ minHeight: 42, color: "#38bdf8" }}
                     onClick={async () => {
                       try {
                         const res = await simRequest<{ canExtend: boolean }>(`/api/bookings/${activeBooking.id}/extend`, {
@@ -184,12 +188,12 @@ export function NativeSimMachineDetail({
                       }
                     }}
                   >
-                    Gia hạn +30p
+                    +30 phút
                   </button>
                   <button
                     type="button"
                     className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
-                    style={{ flex: 1, justifyContent: "center" }}
+                    style={{ flex: 1, minHeight: 42, justifyContent: "center" }}
                     onClick={() => {
                       setCheckoutBookingId(activeBooking.id);
                       setSheet("checkout");
@@ -203,38 +207,37 @@ export function NativeSimMachineDetail({
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 8 }}>
           <button
             type="button"
             className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
-            style={{ flex: 1, justifyContent: "center", padding: 9 }}
+            style={{ flex: 1, justifyContent: "center", minHeight: 44 }}
             onClick={() => setSheet("book")}
           >
             Đặt lịch máy
           </button>
-          <button type="button" className={styles.iconBtn} style={{ color: "#fbbf24" }} onClick={() => setSheet("waitlist")}>
+          <button type="button" className={styles.iconBtn} style={{ minHeight: 44, color: "#fbbf24" }} onClick={() => setSheet("waitlist")}>
             Hàng chờ
           </button>
-          <button type="button" className={styles.iconBtn} style={{ color: "#f87171" }} onClick={() => setSheet("sos")}>
+          <button type="button" className={styles.iconBtn} style={{ minHeight: 44, color: "#f87171" }} onClick={() => setSheet("sos")}>
             Báo SOS
           </button>
         </div>
 
-        {/* Training + Consumables */}
         <div className={styles.card}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 12 }}>Tập huấn & Vật tư tiêu hao</strong>
+            <strong style={{ fontSize: 13 }}>Tập huấn & Vật tư tiêu hao</strong>
             <span className={styles.pill} style={{ background: hasTraining ? "rgba(52,211,153,0.2)" : "rgba(251,191,36,0.2)", color: hasTraining ? "#34d399" : "#fbbf24" }}>
               {hasTraining ? "Đã tập huấn" : "Chưa chứng chỉ"}
             </span>
           </div>
           {consumables.length === 0 ? (
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>Không có vật tư tồn kho riêng.</div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Không có vật tư tồn kho riêng.</div>
           ) : (
             consumables.map((c) => {
               const low = c.stockLevel <= c.lowStockThreshold;
               return (
-                <div key={c.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
+                <div key={c.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                   <span>{c.name}</span>
                   <span style={{ color: low ? "#f87171" : "#34d399", fontWeight: 700 }}>
                     {c.stockLevel} {c.unit || ""}
@@ -247,9 +250,9 @@ export function NativeSimMachineDetail({
 
         {sortedSpecs.length > 0 && (
           <div className={styles.card}>
-            <strong style={{ fontSize: 12 }}>Thông số kỹ thuật</strong>
+            <strong style={{ fontSize: 13 }}>Thông số kỹ thuật</strong>
             {sortedSpecs.map(([k, v]) => (
-              <div key={k} style={{ fontSize: 11 }}>
+              <div key={k} style={{ fontSize: 12 }}>
                 <span style={{ color: "#38bdf8", fontWeight: 700 }}>{k}:</span> {v}
               </div>
             ))}
@@ -258,9 +261,9 @@ export function NativeSimMachineDetail({
 
         {machine.safetyProtocols.length > 0 && (
           <div className={styles.card}>
-            <strong style={{ fontSize: 12, color: "#fbbf24" }}>Quy trình An toàn</strong>
+            <strong style={{ fontSize: 13, color: "#fbbf24" }}>Quy trình An toàn</strong>
             {machine.safetyProtocols.map((p, idx) => (
-              <div key={idx} style={{ fontSize: 11, color: "#cbd5e1" }}>
+              <div key={idx} style={{ fontSize: 12, color: "#cbd5e1" }}>
                 {idx + 1}. {p}
               </div>
             ))}
@@ -272,7 +275,7 @@ export function NativeSimMachineDetail({
         <div className={styles.sheetOverlay} onClick={() => setSheet(null)}>
           <div className={styles.sheetPanel} onClick={(e) => e.stopPropagation()}>
             <div className={styles.navHeader}>
-              <strong style={{ fontSize: 13 }}>
+              <strong style={{ fontSize: 14 }}>
                 {sheet === "book" ? "Đặt lịch sử dụng máy" : sheet === "waitlist" ? "Vào hàng chờ" : sheet === "checkout" ? "Trả máy" : "Gửi cảnh báo SOS"}
               </strong>
               <button type="button" className={styles.iconBtn} onClick={() => setSheet(null)}>Đóng</button>
@@ -281,6 +284,7 @@ export function NativeSimMachineDetail({
             {sheet === "book" && (
               <form
                 className={styles.scrollBody}
+                style={{ paddingBottom: 20 }}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   try {
@@ -310,7 +314,7 @@ export function NativeSimMachineDetail({
                 <input type="datetime-local" className={styles.simInput} value={bStart} onChange={(e) => setBStart(e.target.value)} />
                 <input type="datetime-local" className={styles.simInput} value={bEnd} onChange={(e) => setBEnd(e.target.value)} />
                 <textarea className={styles.simInput} rows={3} placeholder="Mục đích / bài thí nghiệm *" value={bNotes} onChange={(e) => setBNotes(e.target.value)} required />
-                <button type="submit" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} style={{ justifyContent: "center", padding: 10 }}>
+                <button type="submit" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} style={{ justifyContent: "center", minHeight: 44 }}>
                   Xác nhận đặt lịch
                 </button>
               </form>
@@ -319,6 +323,7 @@ export function NativeSimMachineDetail({
             {sheet === "waitlist" && (
               <form
                 className={styles.scrollBody}
+                style={{ paddingBottom: 20 }}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await simRequest("/api/waitlist", {
@@ -333,7 +338,7 @@ export function NativeSimMachineDetail({
               >
                 <input type="datetime-local" className={styles.simInput} value={bStart} onChange={(e) => setBStart(e.target.value)} />
                 <input type="datetime-local" className={styles.simInput} value={bEnd} onChange={(e) => setBEnd(e.target.value)} />
-                <button type="submit" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} style={{ justifyContent: "center", padding: 10 }}>
+                <button type="submit" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} style={{ justifyContent: "center", minHeight: 44 }}>
                   Đăng ký hàng chờ
                 </button>
               </form>
@@ -342,6 +347,7 @@ export function NativeSimMachineDetail({
             {sheet === "checkout" && checkoutBookingId && (
               <form
                 className={styles.scrollBody}
+                style={{ paddingBottom: 20 }}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await simRequest(`/api/bookings/${checkoutBookingId}/check-out`, {
@@ -357,10 +363,10 @@ export function NativeSimMachineDetail({
               >
                 <textarea className={styles.simInput} rows={2} placeholder="Ghi chú bàn giao sau ca..." value={outNote} onChange={(e) => setOutNote(e.target.value)} />
                 <input className={styles.simInput} placeholder="Vật tư đã dùng..." value={outCons} onChange={(e) => setOutCons(e.target.value)} />
-                <label style={{ display: "flex", gap: 8, fontSize: 12 }}>
+                <label style={{ display: "flex", gap: 8, fontSize: 13 }}>
                   <input type="checkbox" checked={outIssue} onChange={(e) => setOutIssue(e.target.checked)} /> Báo sự cố bất thường
                 </label>
-                <button type="submit" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} style={{ justifyContent: "center", padding: 10 }}>
+                <button type="submit" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} style={{ justifyContent: "center", minHeight: 44 }}>
                   Xác nhận trả máy
                 </button>
               </form>
@@ -369,6 +375,7 @@ export function NativeSimMachineDetail({
             {sheet === "sos" && (
               <form
                 className={styles.scrollBody}
+                style={{ paddingBottom: 20 }}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await simRequest("/api/incidents", {
@@ -383,7 +390,7 @@ export function NativeSimMachineDetail({
                 }}
               >
                 <textarea className={styles.simInput} rows={3} placeholder="Mô tả sự cố khẩn cấp *" value={sosMsg} onChange={(e) => setSosMsg(e.target.value)} required />
-                <button type="submit" className={styles.iconBtn} style={{ background: "#f87171", color: "#fff", justifyContent: "center", padding: 10 }}>
+                <button type="submit" className={styles.iconBtn} style={{ background: "#f87171", borderColor: "#f87171", color: "#fff", justifyContent: "center", minHeight: 44 }}>
                   Gửi SOS ngay
                 </button>
               </form>
@@ -464,21 +471,22 @@ export function NativeSimQrTab({ token, onTrace }: { token: string; onTrace: (t:
               setCamActive(true);
               setCamError(null);
             } catch {
-              setCamError("Trình duyệt không bật được Webcam — hãy chọn máy thử nghiệm bên dưới.");
+              setCamError("Trình duyệt không bật được Webcam — hãy chạm máy thử nghiệm bên dưới.");
             }
           }}
         >
-          {camActive ? "Tắt Camera" : "Bật Camera"}
+          <Camera size={14} />
+          <span>{camActive ? "Tắt Camera" : "Bật Camera"}</span>
         </button>
       </div>
 
-      <div className={styles.scrollBody}>
+      <div className={styles.scrollBody} style={{ paddingBottom: 24 }}>
         <div
           style={{
-            height: 190,
-            borderRadius: 16,
-            background: "#05070e",
-            border: "2px dashed rgba(56,189,248,0.45)",
+            height: 195,
+            borderRadius: 18,
+            background: "radial-gradient(circle at center, #0f172a, #05070e)",
+            border: "2px dashed rgba(56,189,248,0.5)",
             overflow: "hidden",
             display: "flex",
             alignItems: "center",
@@ -488,38 +496,41 @@ export function NativeSimQrTab({ token, onTrace }: { token: string; onTrace: (t:
         >
           <video ref={videoRef} autoPlay playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", display: camActive ? "block" : "none" }} />
           {!camActive && (
-            <div style={{ textAlign: "center", color: "#94a3b8", fontSize: 12, padding: 16 }}>
-              📷 Khung ngắm AVCaptureSession (iOS Camera)<br />
-              Bấm &quot;Bật Camera&quot; hoặc mô phỏng quét mã QR máy bên dưới.
+            <div style={{ textAlign: "center", color: "#94a3b8", fontSize: 12, padding: 16, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+              <QrCode size={42} color="#f97316" />
+              <span>Đưa khung ngắm vào tem QR trên máy để nhận / trả máy tức thì</span>
             </div>
           )}
         </div>
 
         <div className={styles.card}>
-          <strong style={{ fontSize: 12 }}>Nhập hoặc chọn mã QR để quét tức thì</strong>
+          <strong style={{ fontSize: 13 }}>Nhập mã QR thủ công</strong>
           <div style={{ display: "flex", gap: 6 }}>
-            <input className={styles.simInput} placeholder="Nhập mã QR thiết bị..." value={qrInput} onChange={(e) => setQrInput(e.target.value)} />
+            <input className={styles.simInput} placeholder="Dán mã QR hoặc đường dẫn..." value={qrInput} onChange={(e) => setQrInput(e.target.value)} />
             <button type="button" className={`${styles.iconBtn} ${styles.iconBtnPrimary}`} onClick={() => void lookupQr(qrInput)}>
               Quét
             </button>
           </div>
-          {camError && <div style={{ fontSize: 11, color: "#f87171" }}>{camError}</div>}
+          {camError && <div style={{ fontSize: 12, color: "#f87171" }}>{camError}</div>}
         </div>
 
         <div className={styles.card}>
-          <strong style={{ fontSize: 12 }}>Mô phỏng quét nhanh máy Lab ({machines.length})</strong>
-          {machines.slice(0, 6).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={styles.iconBtn}
-              style={{ justifyContent: "space-between", width: "100%", padding: "8px 10px" }}
-              onClick={() => void lookupQr(m.qrToken)}
-            >
-              <span>{m.name}</span>
-              <span style={{ color: "#38bdf8", fontSize: 10 }}>{m.qrToken}</span>
-            </button>
-          ))}
+          <strong style={{ fontSize: 13 }}>Chạm nhanh máy Lab ({machines.length})</strong>
+          {machines.slice(0, 6).map((m) => {
+            const st = dynamicStatusMeta(m.dynamicStatus);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className={styles.iconBtn}
+                style={{ justifyContent: "space-between", width: "100%", minHeight: 42, padding: "8px 10px" }}
+                onClick={() => void lookupQr(m.qrToken)}
+              >
+                <span style={{ textAlign: "left" }}>{m.name}</span>
+                <span className={styles.pill} style={{ background: `${st.color}22`, color: st.color }}>{st.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -546,6 +557,7 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
   const [search, setSearch] = useState("");
   const [data, setData] = useState<EquipResponse | null>(null);
   const [selectedMachine, setSelectedMachine] = useState<SimMachine | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     const res = await simRequest<EquipResponse>("/api/mobile/equipment", { token, onTrace });
@@ -556,10 +568,20 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
     void loadAll();
   }, [loadAll]);
 
+  const liveBooking = useMemo(() => {
+    return (data?.myBookings || []).find((b) => b.status === "active" || b.status === "scheduled") || null;
+  }, [data]);
+
+  const liveBookingMachine = useMemo(() => {
+    if (!liveBooking) return null;
+    return (data?.machines || []).find((m) => m.id === liveBooking.machineId) || null;
+  }, [data, liveBooking]);
+
   const filteredMachines = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.machines || []).filter((m) => {
-      if (statusFilter !== "all" && m.dynamicStatus !== statusFilter) return false;
+      const cat = dynamicStatusMeta(m.dynamicStatus).category;
+      if (statusFilter !== "all" && cat !== statusFilter) return false;
       if (orgFilter !== "ALL" && m.ownerLevel3UnitId !== orgFilter) return false;
       if (!q) return true;
       return m.name.toLowerCase().includes(q) || m.type.toLowerCase().includes(q) || m.location.toLowerCase().includes(q);
@@ -570,8 +592,8 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
     <div style={{ display: "flex", flexDirection: "column", height: "100%", position: "relative" }}>
       <div className={styles.navHeader}>
         <h3 className={styles.navTitle}>Thiết bị & Lab</h3>
-        <button type="button" className={styles.iconBtn} onClick={() => void loadAll()}>
-          Làm mới
+        <button type="button" className={styles.iconCircleBtn} onClick={() => void loadAll()} title="Làm mới">
+          <RefreshCw size={15} />
         </button>
       </div>
 
@@ -593,7 +615,7 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
             {[
               ["all", "Tất cả"],
               ["available", "Sẵn sàng"],
-              ["in_use", "Đang chạy"],
+              ["in_use", "Đang dùng"],
               ["maintenance", "Bảo trì"],
             ].map(([k, lbl]) => (
               <button
@@ -605,24 +627,76 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
                 {lbl}
               </button>
             ))}
-            {(data?.orgUnits || []).map((org) => (
-              <button
-                key={org.id}
-                type="button"
-                className={`${styles.stagePill} ${orgFilter === org.id ? styles.stagePillActive : ""}`}
-                onClick={() => setOrgFilter(orgFilter === org.id ? "ALL" : org.id)}
-              >
-                {org.name}
-              </button>
-            ))}
           </div>
           <div className={styles.searchBar}>
             <input className={styles.simInput} placeholder="Tìm tên máy, loại, phòng lab..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            {(data?.orgUnits || []).length > 0 && (
+              <select
+                className={styles.simInput}
+                style={{ width: 130, flexShrink: 0 }}
+                value={orgFilter}
+                onChange={(e) => setOrgFilter(e.target.value)}
+              >
+                <option value="ALL">Mọi đơn vị</option>
+                {(data?.orgUnits || []).map((org) => (
+                  <option key={org.id} value={org.id}>{org.name}</option>
+                ))}
+              </select>
+            )}
           </div>
         </>
       )}
 
-      <div className={styles.scrollBody}>
+      {bannerMsg && <div style={{ padding: "4px 12px", fontSize: 12, color: "#34d399", fontWeight: 700 }}>{bannerMsg}</div>}
+
+      <div className={styles.scrollBody} style={{ paddingBottom: 24 }}>
+        {/* Pinned Live Ca Máy Banner */}
+        {subTab === "machines" && liveBooking && liveBookingMachine && (
+          <div className={styles.card} style={{ borderColor: "#38bdf8", background: "rgba(56,189,248,0.09)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong style={{ fontSize: 12, color: "#38bdf8" }}>
+                {liveBooking.status === "active" ? "⚡ Ca máy đang chạy" : "🕒 Lịch đặt sắp tới"}
+              </strong>
+              <span style={{ fontSize: 11, color: "#cbd5e1" }}>{fmtDateTime(liveBooking.startsAt)}</span>
+            </div>
+            <strong style={{ fontSize: 14 }}>{liveBookingMachine.name}</strong>
+            <div style={{ display: "flex", gap: 6 }}>
+              {liveBooking.status === "scheduled" ? (
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  style={{ flex: 1, justifyContent: "center", background: "#34d399", color: "#000", borderColor: "#34d399" }}
+                  onClick={async () => {
+                    await simRequest(`/api/bookings/${liveBooking.id}/check-in`, { method: "POST", token, onTrace });
+                    setBannerMsg("Đã nhận máy thành công!");
+                    await loadAll();
+                  }}
+                >
+                  <Play size={13} />
+                  <span>Nhận máy ngay</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  style={{ color: "#38bdf8" }}
+                  onClick={async () => {
+                    await simRequest(`/api/bookings/${liveBooking.id}/extend`, { method: "POST", token, body: { minutes: 30 }, onTrace });
+                    setBannerMsg("Đã gia hạn +30 phút.");
+                    await loadAll();
+                  }}
+                >
+                  <Clock size={13} />
+                  <span>+30p</span>
+                </button>
+              )}
+              <button type="button" className={styles.iconBtn} style={{ flex: 1, justifyContent: "center" }} onClick={() => setSelectedMachine(liveBookingMachine)}>
+                Mở điều khiển →
+              </button>
+            </div>
+          </div>
+        )}
+
         {subTab === "machines" &&
           filteredMachines.map((m) => {
             const st = dynamicStatusMeta(m.dynamicStatus);
@@ -633,16 +707,19 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
                 className={`${styles.card} ${styles.cardInteractive}`}
                 onClick={() => setSelectedMachine(m)}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                  <strong style={{ fontSize: 13 }}>{m.name}</strong>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <Cpu size={18} color={st.color} />
+                    <strong style={{ fontSize: 14 }}>{m.name}</strong>
+                  </div>
                   <span className={styles.pill} style={{ background: `${st.color}25`, color: st.color }}>
                     {st.label}
                   </span>
                 </div>
-                <div style={{ fontSize: 11, color: "#38bdf8" }}>
+                <div style={{ fontSize: 12, color: "#38bdf8" }}>
                   {m.type} • {m.location}
                 </div>
-                <div style={{ fontSize: 10, color: "#94a3b8" }}>
+                <div style={{ fontSize: 11, color: "#94a3b8" }}>
                   {m.ownerUnitName || "Lab UTT"} • Đệm {m.bufferMinutes}p
                 </div>
               </button>
@@ -654,8 +731,8 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
             const m = data?.machines.find((x) => x.id === b.machineId);
             return (
               <div key={b.id} className={styles.card}>
-                <strong style={{ fontSize: 13 }}>{m?.name || b.machineId}</strong>
-                <div style={{ fontSize: 11, color: "#38bdf8" }}>
+                <strong style={{ fontSize: 14 }}>{m?.name || b.machineId}</strong>
+                <div style={{ fontSize: 12, color: "#38bdf8" }}>
                   {fmtDateTime(b.startsAt)} → {fmtDateTime(b.endsAt)}
                 </div>
                 <span className={styles.pill} style={{ alignSelf: "flex-start", background: "rgba(56,189,248,0.2)", color: "#38bdf8" }}>
@@ -676,13 +753,13 @@ export function NativeSimEquipmentTab({ token, onTrace }: { token: string; onTra
                 onClick={() => m && setSelectedMachine(m)}
               >
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <strong style={{ fontSize: 13 }}>{m?.name || b.machineId}</strong>
+                  <strong style={{ fontSize: 14 }}>{m?.name || b.machineId}</strong>
                   <span className={styles.pill} style={{ background: "rgba(249,115,22,0.2)", color: "#f97316" }}>{b.status}</span>
                 </div>
-                <div style={{ fontSize: 11, color: "#38bdf8" }}>
+                <div style={{ fontSize: 12, color: "#38bdf8" }}>
                   {fmtDateTime(b.startsAt)} → {fmtDateTime(b.endsAt)}
                 </div>
-                {b.experimentNotes && <div style={{ fontSize: 11, color: "#94a3b8" }}>{b.experimentNotes}</div>}
+                {b.experimentNotes && <div style={{ fontSize: 12, color: "#94a3b8" }}>{b.experimentNotes}</div>}
               </button>
             );
           })}

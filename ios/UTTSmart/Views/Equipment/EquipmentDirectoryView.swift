@@ -93,30 +93,85 @@ struct EquipmentDirectoryView: View {
         }
     }
 
+    private var liveBooking: BookingItem? {
+        myBookings.first { $0.status == "active" || $0.status == "scheduled" }
+    }
+
+    private var selectedOrgName: String {
+        if selectedOrgId == "ALL" { return "Mọi đơn vị" }
+        return orgUnits.first(where: { $0.id == selectedOrgId })?.name ?? "Đơn vị"
+    }
+
     private var equipmentListView: some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    filterChip(id: "all", title: "Tất cả")
-                    filterChip(id: "available", title: "Sẵn sàng")
-                    filterChip(id: "in_use", title: "Đang dùng")
-                    filterChip(id: "maintenance_pending", title: "Bảo trì")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            }
-
-            if !orgUnits.isEmpty {
+            HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        orgChip(id: "ALL", title: "Mọi đơn vị")
-                        ForEach(orgUnits.filter { ($0.level ?? 3) >= 2 }) { org in
-                            orgChip(id: org.id, title: org.name)
-                        }
+                        filterChip(id: "all", title: "Tất cả")
+                        filterChip(id: "available", title: "Sẵn sàng")
+                        filterChip(id: "in_use", title: "Đang dùng")
+                        filterChip(id: "maintenance_pending", title: "Bảo trì")
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
                 }
+
+                if !orgUnits.isEmpty {
+                    Menu {
+                        Button("Mọi đơn vị") { selectedOrgId = "ALL" }
+                        ForEach(orgUnits.filter { ($0.level ?? 3) >= 2 }) { org in
+                            Button(org.name) { selectedOrgId = org.id }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "building.2")
+                            Text(selectedOrgName).lineLimit(1)
+                        }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(selectedOrgId == "ALL" ? AppTheme.surface : AppTheme.info.opacity(0.2))
+                        .foregroundColor(selectedOrgId == "ALL" ? AppTheme.textSecondary : AppTheme.info)
+                        .cornerRadius(14)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+
+            if let live = liveBooking, let liveMachine = machines.first(where: { $0.id == live.machineId }) {
+                NavigationLink {
+                    MachineDetailView(
+                        machine: liveMachine,
+                        bookings: myBookings.filter { $0.machineId == liveMachine.id },
+                        trainingRecords: trainingRecords,
+                        consumables: consumables.filter { $0.machineId == liveMachine.id }
+                    ) {
+                        Task { await loadEquipment() }
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: live.status == "active" ? "bolt.circle.fill" : "clock.badge.checkmark.fill")
+                            .font(.title2)
+                            .foregroundColor(AppTheme.info)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(live.status == "active" ? "Ca máy đang chạy: \(liveMachine.name)" : "Sắp tới: \(liveMachine.name)")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundColor(AppTheme.textPrimary)
+                            Text("\(DateFormatting.formatDateTime(live.startsAt)) → Chạm để nhận / trả máy")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.info)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(AppTheme.info)
+                    }
+                    .padding(12)
+                    .background(AppTheme.info.opacity(0.12))
+                    .cornerRadius(14)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.info.opacity(0.4), lineWidth: 1))
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
             }
 
             if filteredMachines.isEmpty {

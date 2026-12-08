@@ -18,6 +18,7 @@ struct CalendarScheduleView: View {
     @State private var errorMessage: String?
 
     @State private var showCreateEvent: Bool = false
+    @State private var preselectedRoomId: String? = nil
     @State private var showSyncSheet: Bool = false
     @State private var showRoomUpsertSheet: Bool = false
     @State private var editingRoom: RoomItem?
@@ -49,7 +50,7 @@ struct CalendarScheduleView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
+            ZStack(alignment: .bottomTrailing) {
                 AppTheme.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -71,7 +72,7 @@ struct CalendarScheduleView: View {
                                     Text(days == 1 ? "Hôm nay" : "\(days) ngày")
                                         .font(.caption.weight(.semibold))
                                         .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
+                                        .padding(.vertical, 7)
                                         .background(rangeDays == days ? AppTheme.primary : AppTheme.surface)
                                         .foregroundColor(rangeDays == days ? .white : AppTheme.textSecondary)
                                         .cornerRadius(16)
@@ -81,10 +82,10 @@ struct CalendarScheduleView: View {
                             Button {
                                 showSyncSheet = true
                             } label: {
-                                Label("Đồng bộ ICS", systemImage: "arrow.triangle.2.circlepath")
+                                Label("ICS", systemImage: "arrow.triangle.2.circlepath")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
+                                    .padding(.vertical, 7)
                                     .background(AppTheme.success.opacity(0.18))
                                     .foregroundColor(AppTheme.success)
                                     .cornerRadius(16)
@@ -113,32 +114,43 @@ struct CalendarScheduleView: View {
                         roomsListView
                     }
                 }
+
+                // Thumb-Zone Floating Action Button
+                Button {
+                    if mode == 1 && auth.currentUser?.isAdmin == true {
+                        editingRoom = nil
+                        showRoomUpsertSheet = true
+                    } else {
+                        preselectedRoomId = nil
+                        showCreateEvent = true
+                    }
+                } label: {
+                    Label(mode == 1 && auth.currentUser?.isAdmin == true ? "Thêm phòng" : "Đặt lịch", systemImage: "plus")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 13)
+                        .background(AppTheme.primary)
+                        .clipShape(Capsule())
+                        .shadow(color: AppTheme.primary.opacity(0.45), radius: 10, x: 0, y: 5)
+                }
+                .padding(.trailing, 18)
+                .padding(.bottom, 16)
             }
             .navigationTitle("Lịch & Phòng họp")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 12) {
-                        if mode == 1 && auth.currentUser?.isAdmin == true {
-                            Button {
-                                editingRoom = nil
-                                showRoomUpsertSheet = true
-                            } label: {
-                                Image(systemName: "building.2.crop.circle.badge.plus")
-                                    .foregroundColor(AppTheme.info)
-                            }
-                        }
-                        Button {
-                            showCreateEvent = true
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title3)
-                                .foregroundColor(AppTheme.primary)
-                        }
+                    Button {
+                        preselectedRoomId = nil
+                        showCreateEvent = true
+                    } label: {
+                        Image(systemName: "calendar.badge.plus")
+                            .foregroundColor(AppTheme.primary)
                     }
                 }
             }
             .sheet(isPresented: $showCreateEvent) {
-                CreateEventSheet(rooms: rooms) {
+                CreateEventSheet(rooms: rooms, preselectedRoomId: preselectedRoomId) {
                     Task { await loadAll() }
                 }
                 .environmentObject(auth)
@@ -282,9 +294,24 @@ struct CalendarScheduleView: View {
                                 .foregroundColor(AppTheme.textSecondary)
                         }
 
-                        if auth.currentUser?.isAdmin == true {
-                            HStack(spacing: 12) {
-                                Button("Sửa phòng") {
+                        HStack(spacing: 12) {
+                            Button {
+                                preselectedRoomId = room.id
+                                showCreateEvent = true
+                            } label: {
+                                Label("Đặt phòng này", systemImage: "calendar.badge.plus")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(AppTheme.primary)
+                                    .foregroundColor(.white)
+                                    .cornerRadius(10)
+                            }
+
+                            Spacer()
+
+                            if auth.currentUser?.isAdmin == true {
+                                Button("Sửa") {
                                     editingRoom = room
                                     showRoomUpsertSheet = true
                                 }
@@ -297,8 +324,8 @@ struct CalendarScheduleView: View {
                                 .font(.caption.weight(.bold))
                                 .foregroundColor(AppTheme.danger)
                             }
-                            .padding(.top, 4)
                         }
+                        .padding(.top, 4)
                     }
                     .padding(14)
                     .background(AppTheme.surface)

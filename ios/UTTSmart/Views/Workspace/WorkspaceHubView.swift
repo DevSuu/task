@@ -6,6 +6,7 @@ struct WorkspaceHubView: View {
 
     @State private var notifications: [NotificationItem] = []
     @State private var weeklyEmailEnabled: Bool = false
+    @State private var hubSection: Int = 0
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
 
@@ -19,15 +20,47 @@ struct WorkspaceHubView: View {
             ZStack {
                 AppTheme.background.ignoresSafeArea()
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        profileCard
-                        modulesGrid
-                        notificationsSection
+                VStack(spacing: 0) {
+                    Picker("Chế độ", selection: $hubSection) {
+                        Text("Tiện ích").tag(0)
+                        Text("Thông báo (\(unreadCount))").tag(1)
                     }
-                    .padding(16)
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            if hubSection == 0 {
+                                profileCard
+                                if unreadCount > 0 {
+                                    Button {
+                                        hubSection = 1
+                                    } label: {
+                                        HStack {
+                                            Label("Bạn có \(unreadCount) thông báo mới", systemImage: "bell.badge.fill")
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundColor(AppTheme.primary)
+                                            Spacer()
+                                            Text("Xem →")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundColor(AppTheme.info)
+                                        }
+                                        .padding(14)
+                                        .background(AppTheme.surface)
+                                        .cornerRadius(14)
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.primary.opacity(0.5), lineWidth: 1))
+                                    }
+                                }
+                                modulesGrid
+                            } else {
+                                notificationsSection
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .refreshable { await loadHub() }
                 }
-                .refreshable { await loadHub() }
             }
             .navigationTitle("Tổng hợp & Tiện ích")
             .navigationBarTitleDisplayMode(.inline)

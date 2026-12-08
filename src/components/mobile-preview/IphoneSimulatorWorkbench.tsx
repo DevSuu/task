@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarDays, CheckSquare, Cpu, LayoutGrid, QrCode } from "lucide-react";
 import Link from "next/link";
 import React, { useCallback, useEffect, useState } from "react";
 import { loadStoredSimAuth, saveStoredSimAuth, simRequest } from "./api";
@@ -27,7 +28,7 @@ export function IphoneSimulatorWorkbench() {
 
   // Device Controls
   const [preset, setPreset] = useState<DevicePreset>("15pro");
-  const [scale, setScale] = useState<number>(0.88);
+  const [scale, setScale] = useState<number>(0.94);
   const [landscape, setLandscape] = useState(false);
 
   // Login State
@@ -128,7 +129,7 @@ export function IphoneSimulatorWorkbench() {
       <div className={styles.stagePanel}>
         <div className={styles.topBar}>
           <span className={styles.brandBadge}>
-            📱 iPhone Native SwiftUI Mirror (Zero WebView • Zero iframe)
+            iPhone Native SwiftUI Mirror (Mobile-First • Zero WebView)
           </span>
           <Link href="/tasks" className={styles.backLink}>
             ← Quay lại giao diện Web
@@ -149,7 +150,6 @@ export function IphoneSimulatorWorkbench() {
 
               <div className={styles.appViewport}>
                 {!token || !user ? (
-                  /* Native SwiftUI Login View Mirror */
                   <div className={styles.scrollBody} style={{ justifyContent: "center", padding: 24 }}>
                     <div style={{ textAlign: "center", marginBottom: 18 }}>
                       <div style={{ fontSize: 38, marginBottom: 6 }}>🏛</div>
@@ -235,7 +235,7 @@ export function IphoneSimulatorWorkbench() {
                         className={`${styles.tabItem} ${activeTab === "tasks" ? styles.tabItemActive : ""}`}
                         onClick={() => setActiveTab("tasks")}
                       >
-                        <span>☑</span>
+                        <CheckSquare size={19} strokeWidth={2.2} />
                         <span>Công việc</span>
                       </button>
                       <button
@@ -243,7 +243,7 @@ export function IphoneSimulatorWorkbench() {
                         className={`${styles.tabItem} ${activeTab === "calendar" ? styles.tabItemActive : ""}`}
                         onClick={() => setActiveTab("calendar")}
                       >
-                        <span>📅</span>
+                        <CalendarDays size={19} strokeWidth={2.2} />
                         <span>Lịch & Phòng</span>
                       </button>
                       <button
@@ -251,7 +251,9 @@ export function IphoneSimulatorWorkbench() {
                         className={`${styles.tabItem} ${activeTab === "qr" ? styles.tabItemActive : ""}`}
                         onClick={() => setActiveTab("qr")}
                       >
-                        <span>⌗</span>
+                        <span className={styles.qrCenterTab}>
+                          <QrCode size={20} strokeWidth={2.4} />
+                        </span>
                         <span>Quét QR</span>
                       </button>
                       <button
@@ -259,7 +261,7 @@ export function IphoneSimulatorWorkbench() {
                         className={`${styles.tabItem} ${activeTab === "equipment" ? styles.tabItemActive : ""}`}
                         onClick={() => setActiveTab("equipment")}
                       >
-                        <span>⚙</span>
+                        <Cpu size={19} strokeWidth={2.2} />
                         <span>Thiết bị</span>
                       </button>
                       <button
@@ -270,7 +272,7 @@ export function IphoneSimulatorWorkbench() {
                           setWorkspaceModule("menu");
                         }}
                       >
-                        <span>⊞</span>
+                        <LayoutGrid size={19} strokeWidth={2.2} />
                         <span>Tổng hợp</span>
                         {unreadCount > 0 && <span className={styles.tabBadge}>{unreadCount}</span>}
                       </button>
@@ -308,7 +310,7 @@ export function IphoneSimulatorWorkbench() {
             <input
               type="range"
               min={0.65}
-              max={1.05}
+              max={1.08}
               step={0.02}
               value={scale}
               onChange={(e) => setScale(Number(e.target.value))}
@@ -323,8 +325,8 @@ export function IphoneSimulatorWorkbench() {
         <div className={styles.sideSection}>
           <strong style={{ fontSize: 13, color: "#f97316" }}>Nhảy nhanh tới màn hình Native</strong>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("tasks")}>Công việc (5 bước)</button>
-            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("calendar")}>Lịch & Phòng họp</button>
+            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("tasks")}>Công việc</button>
+            <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("calendar")}>Lịch & Phòng</button>
             <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("qr")}>Quét QR</button>
             <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("equipment")}>Thiết bị</button>
             {(["roadmap", "pvc", "wiki", "analytics", "team", "admin"] as SimWorkspaceModule[]).map((m) => (
@@ -368,11 +370,11 @@ export function IphoneSimulatorWorkbench() {
         </div>
 
         <div className={styles.sideSection}>
-          <strong style={{ fontSize: 12 }}>Kiến trúc iOS Native thật (`ios/UTTSmart`)</strong>
+          <strong style={{ fontSize: 12 }}>Thiết kế chuẩn Di động (Mobile-First)</strong>
           <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.5 }}>
-            • Ngôn ngữ: 100% SwiftUI + Combine + Charts + AVFoundation.<br />
-            • Đóng gói: XcodeGen (`ios/project.yml`) + GitHub Actions `macos-latest` xuất file Unsigned `.ipa` qua GitHub Releases.<br />
-            • Giao tiếp độc lập qua REST API + Bearer JWT giống Simulator bên trái.
+            • Thẻ công việc 1 chạm chuyển bước (không cần kéo thả Kanban).<br />
+            • Nút hành động nổi nằm trong vùng ngón cái.<br />
+            • Chi tiết phân tab Tổng quan / Trao đổi / Tệp giúp không phải cuộn dài.
           </div>
         </div>
       </aside>

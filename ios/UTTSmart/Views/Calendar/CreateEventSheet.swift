@@ -5,6 +5,7 @@ struct CreateEventSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let rooms: [RoomItem]
+    var preselectedRoomId: String? = nil
     var onCreated: () -> Void
 
     @State private var title: String = ""
@@ -116,6 +117,9 @@ struct CreateEventSheet: View {
                 }
             }
             .task {
+                if selectedRoomId.isEmpty, let pre = preselectedRoomId, !pre.isEmpty {
+                    selectedRoomId = pre
+                }
                 if let dir: DirectoryResponse = try? await APIClient.shared.request("/api/directory", baseURL: auth.serverURL, token: auth.token) {
                     members = dir.members
                 }

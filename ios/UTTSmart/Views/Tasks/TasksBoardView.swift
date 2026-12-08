@@ -8,8 +8,8 @@ struct TasksBoardView: View {
     @State private var selectedBoardId: String? = nil // nil = Tất cả, "unclassified" = Chưa phân loại
     @State private var selectedStatus: String = "Tất cả"
     @State private var filterPriority: String = ""
+    @State private var onlyOverdue: Bool = false
     @State private var showArchived: Bool = false
-    @State private var layoutMode: Int = 0 // 0 = Danh sách, 1 = Cột Kanban
     @State private var searchQuery: String = ""
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
@@ -43,14 +43,25 @@ struct TasksBoardView: View {
     }
 
     private var filteredTasks: [TaskItem] {
-        boardScopedTasks.filter { task in
+        let now = Date()
+        return boardScopedTasks.filter { task in
             let matchesStatus = (selectedStatus == "Tất cả") || matchesStage(task.status, target: selectedStatus)
             let matchesPriority = filterPriority.isEmpty || task.priority == filterPriority
+            let matchesOverdue: Bool
+            if onlyOverdue {
+                if let due = DateFormatting.parse(task.dueDate), due < now, task.status != "Done" {
+                    matchesOverdue = true
+                } else {
+                    matchesOverdue = false
+                }
+            } else {
+                matchesOverdue = true
+            }
             let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let matchesQuery = q.isEmpty ||
                 task.title.lowercased().contains(q) ||
                 (task.description ?? "").strippingHTML.lowercased().contains(q)
-            return matchesStatus && matchesPriority && matchesQuery
+            return matchesStatus && matchesPriority && matchesOverdue && matchesQuery
         }
     }
 
@@ -67,87 +78,32 @@ struct TasksBoardView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
+            ZStack(alignment: .bottomTrailing) {
                 AppTheme.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Top Quick Actions Bar (Boards, AI Auto-Log, Focus, Vault, Trash, Kanban Mode)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            Button {
-                                showBoardsSheet = true
-                            } label: {
-                                Label(activeBoardName, systemImage: "folder.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(selectedBoardId != nil ? AppTheme.primary.opacity(0.22) : AppTheme.surface)
-                                    .foregroundColor(selectedBoardId != nil ? AppTheme.primary : AppTheme.textPrimary)
-                                    .cornerRadius(16)
-                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
+                    // Clean Mobile Context Row: Project Selector + Priority + Utilities Menu
+                    HStack(spacing: 8) {
+                        Button {
+                            showBoardsSheet = true
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "folder.fill")
+                                Text(activeBoardName)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.caption2)
                             }
-
-                            Button {
-                                showAiSheet = true
-                            } label: {
-                                Label("AI Auto-Log", systemImage: "sparkles")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(Color.purple.opacity(0.2))
-                                    .foregroundColor(Color(red: 0.85, green: 0.71, blue: 0.99))
-                                    .cornerRadius(16)
-                            }
-
-                            Button {
-                                showFocusSheet = true
-                            } label: {
-                                Label("Focus", systemImage: "scope")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(AppTheme.primary.opacity(0.18))
-                                    .foregroundColor(AppTheme.primary)
-                                    .cornerRadius(16)
-                            }
-
-                            Button {
-                                showArchived.toggle()
-                                Task { await loadAll() }
-                            } label: {
-                                Label(showArchived ? "Thoát Kho" : "Lưu trữ", systemImage: "archivebox.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(showArchived ? AppTheme.warning : AppTheme.surface)
-                                    .foregroundColor(showArchived ? .black : AppTheme.warning)
-                                    .cornerRadius(16)
-                            }
-
-                            Button {
-                                showTrashSheet = true
-                            } label: {
-                                Label("Thùng rác", systemImage: "trash")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(AppTheme.surface)
-                                    .foregroundColor(AppTheme.danger)
-                                    .cornerRadius(16)
-                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
-                            }
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(selectedBoardId != nil ? AppTheme.primary.opacity(0.22) : AppTheme.surface)
+                            .foregroundColor(selectedBoardId != nil ? AppTheme.primary : AppTheme.info)
+                            .cornerRadius(18)
+                            .overlay(Capsule().stroke(AppTheme.border, lineWidth: 1))
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                    }
 
-                    // Mode & Priority filter strip
-                    HStack(spacing: 10) {
-                        Picker("Hiển thị", selection: $layoutMode) {
-                            Text("Danh sách").tag(0)
-                            Text("Cột Kanban").tag(1)
-                        }
-                        .pickerStyle(.segmented)
+                        Spacer()
 
                         Menu {
                             Button("Tất cả ưu tiên") { filterPriority = "" }
@@ -158,27 +114,60 @@ struct TasksBoardView: View {
                             Label(filterPriority.isEmpty ? "Ưu tiên" : filterPriority, systemImage: "line.3.horizontal.decrease.circle")
                                 .font(.caption.weight(.bold))
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
+                                .padding(.vertical, 8)
                                 .background(AppTheme.surface)
                                 .foregroundColor(filterPriority.isEmpty ? AppTheme.textSecondary : AppTheme.primary)
-                                .cornerRadius(10)
+                                .cornerRadius(12)
+                        }
+
+                        Menu {
+                            Button { showAiSheet = true } label: {
+                                Label("AI Auto-Log (Tạo nhanh)", systemImage: "sparkles")
+                            }
+                            Button { showFocusSheet = true } label: {
+                                Label("Chế độ Tập trung (Focus)", systemImage: "scope")
+                            }
+                            Button {
+                                showArchived.toggle()
+                                Task { await loadAll() }
+                            } label: {
+                                Label(showArchived ? "Thoát Kho lưu trữ" : "Kho Lưu trữ", systemImage: "archivebox.fill")
+                            }
+                            Button(role: .destructive) { showTrashSheet = true } label: {
+                                Label("Thùng rác (24h)", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle.fill")
+                                .font(.title3)
+                                .foregroundColor(AppTheme.textPrimary)
+                                .padding(4)
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
 
-                    // Fixed 5 Kanban Stages Bar (Always visible & non-collapsing)
-                    if layoutMode == 0 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                stageChip(id: "Tất cả", label: "Tất cả", count: boardScopedTasks.count)
-                                ForEach(kanbanStages, id: \.id) { stage in
-                                    stageChip(id: stage.id, label: stage.label, count: countForStage(stage.id))
-                                }
+                    // Fixed 5 Stages Pipeline Bar (Always visible & non-collapsing)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            stageChip(id: "Tất cả", label: "Tất cả", count: boardScopedTasks.count)
+                            ForEach(kanbanStages, id: \.id) { stage in
+                                stageChip(id: stage.id, label: stage.label, count: countForStage(stage.id))
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            Button {
+                                onlyOverdue.toggle()
+                            } label: {
+                                Label("Quá hạn", systemImage: "clock.badge.exclamationmark")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 9)
+                                    .background(onlyOverdue ? AppTheme.danger.opacity(0.25) : AppTheme.surface)
+                                    .foregroundColor(onlyOverdue ? AppTheme.danger : AppTheme.textSecondary)
+                                    .cornerRadius(20)
+                                    .overlay(Capsule().stroke(onlyOverdue ? AppTheme.danger : AppTheme.border, lineWidth: 1))
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                     }
 
                     if let err = errorMessage {
@@ -194,14 +183,12 @@ struct TasksBoardView: View {
                         ProgressView("Đang tải bảng công việc...")
                             .tint(AppTheme.primary)
                         Spacer()
-                    } else if layoutMode == 1 {
-                        kanbanColumnsView
                     } else if filteredTasks.isEmpty {
                         ScrollView {
                             EmptyStateView(
                                 systemImage: "checkmark.circle",
                                 title: "Không có công việc phù hợp",
-                                subtitle: "Đổi bộ lọc giai đoạn hoặc nhấn + để tạo nhiệm vụ mới."
+                                subtitle: "Đổi bộ lọc giai đoạn hoặc nhấn + Việc mới để tạo nhiệm vụ."
                             )
                         }
                         .refreshable { await loadAll() }
@@ -215,18 +202,61 @@ struct TasksBoardView: View {
                                 } label: {
                                     taskRow(task)
                                 }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    if task.status != "Done" {
+                                        Button {
+                                            Task { await quickChangeStatus(task, to: nextRecommendedStage(for: task.status)) }
+                                        } label: {
+                                            Label("Xong bước", systemImage: "arrow.right.circle.fill")
+                                        }
+                                        .tint(AppTheme.success)
+                                    }
+                                    Button(role: .destructive) {
+                                        Task { await deleteTaskToTrash(task) }
+                                    } label: {
+                                        Label("Xóa", systemImage: "trash")
+                                    }
+                                }
+                                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                    Button {
+                                        Task { await toggleTaskTimer(task) }
+                                    } label: {
+                                        Label(task.isTimerRunning == true ? "Dừng giờ" : "Đếm giờ", systemImage: task.isTimerRunning == true ? "stop.fill" : "play.fill")
+                                    }
+                                    .tint(AppTheme.primary)
+                                }
                                 .listRowBackground(AppTheme.background)
                                 .listRowSeparator(.hidden)
                                 .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                             }
+                            Color.clear
+                                .frame(height: 64)
+                                .listRowBackground(AppTheme.background)
+                                .listRowSeparator(.hidden)
                         }
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
                         .refreshable { await loadAll() }
                     }
                 }
+
+                // Thumb-Zone Floating Action Button
+                Button {
+                    showCreateSheet = true
+                } label: {
+                    Label("Việc mới", systemImage: "plus")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 13)
+                        .background(AppTheme.primary)
+                        .clipShape(Capsule())
+                        .shadow(color: AppTheme.primary.opacity(0.45), radius: 10, x: 0, y: 5)
+                }
+                .padding(.trailing, 18)
+                .padding(.bottom, 16)
             }
-            .navigationTitle(showArchived ? "Kho Lưu trữ" : "Bảng Công việc")
+            .navigationTitle(showArchived ? "Kho Lưu trữ" : "Công việc")
             .searchable(text: $searchQuery, prompt: "Tìm tiêu đề, mô tả...")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -301,8 +331,8 @@ struct TasksBoardView: View {
                     .cornerRadius(8)
             }
             .font(.caption.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
             .background(active ? AppTheme.primary : AppTheme.surface)
             .foregroundColor(active ? .white : AppTheme.textSecondary)
             .cornerRadius(20)
@@ -310,113 +340,88 @@ struct TasksBoardView: View {
         }
     }
 
-    private var kanbanColumnsView: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(kanbanStages, id: \.id) { stage in
-                    let colTasks = boardScopedTasks.filter { matchesStage($0.status, target: stage.id) }
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(stage.label)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundColor(.white)
-                            Spacer()
-                            Text("\(colTasks.count)")
-                                .font(.caption.weight(.bold))
-                                .foregroundColor(stage.color)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(stage.color.opacity(0.18))
-                                .cornerRadius(10)
-                        }
-                        .padding(.bottom, 4)
-
-                        ScrollView {
-                            LazyVStack(spacing: 10) {
-                                ForEach(colTasks) { task in
-                                    NavigationLink {
-                                        TaskDetailView(task: task, allTasks: tasks, boards: boards) {
-                                            Task { await loadAll() }
-                                        }
-                                    } label: {
-                                        taskRow(task)
-                                    }
-                                }
-                                if colTasks.isEmpty {
-                                    Text("Trống")
-                                        .font(.caption)
-                                        .foregroundColor(AppTheme.textSecondary)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 28)
-                                }
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .frame(width: 292)
-                    .frame(maxHeight: .infinity)
-                    .background(AppTheme.surface.opacity(0.75))
-                    .cornerRadius(16)
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
-    }
-
     private func taskRow(_ task: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                if task.isBlocked == true {
-                    Image(systemName: "hand.raised.fill")
-                        .font(.caption)
-                        .foregroundColor(AppTheme.danger)
+        HStack(spacing: 10) {
+            Capsule()
+                .fill(priorityColor(task.priority))
+                .frame(width: 4)
+                .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    if task.isBlocked == true {
+                        Image(systemName: "hand.raised.fill")
+                            .font(.caption)
+                            .foregroundColor(AppTheme.danger)
+                    }
+                    Text(task.title)
+                        .font(.headline)
+                        .foregroundColor(AppTheme.textPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    StatusPill(text: statusShortLabel(task.status), color: statusColor(task.status))
                 }
-                Text(task.title)
-                    .font(.headline)
-                    .foregroundColor(AppTheme.textPrimary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Spacer()
-                StatusPill(text: statusShortLabel(task.status), color: statusColor(task.status))
-            }
 
-            if let desc = task.description?.strippingHTML, !desc.isEmpty {
-                Text(desc)
-                    .font(.caption)
-                    .foregroundColor(AppTheme.textSecondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-
-            HStack(spacing: 8) {
-                StatusPill(text: task.priority, color: priorityColor(task.priority))
-
-                if task.isTimerRunning == true {
-                    Label("Đang đếm giờ", systemImage: "timer")
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(AppTheme.primary)
+                if let desc = task.description?.strippingHTML, !desc.isEmpty {
+                    Text(desc)
+                        .font(.caption)
+                        .foregroundColor(AppTheme.textSecondary)
+                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
                 }
 
                 if task.totalSubtaskCount > 0 {
-                    Label("\(task.completedSubtaskCount)/\(task.totalSubtaskCount)", systemImage: "checklist")
-                        .font(.caption2)
-                        .foregroundColor(AppTheme.textSecondary)
+                    HStack(spacing: 8) {
+                        ProgressView(
+                            value: Double(task.completedSubtaskCount),
+                            total: Double(max(1, task.totalSubtaskCount))
+                        )
+                        .tint(AppTheme.success)
+                        Text("\(task.completedSubtaskCount)/\(task.totalSubtaskCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(AppTheme.textSecondary)
+                    }
                 }
 
-                if task.commentCount > 0 {
-                    Label("\(task.commentCount)", systemImage: "bubble.right")
-                        .font(.caption2)
-                        .foregroundColor(AppTheme.textSecondary)
-                }
+                HStack(spacing: 8) {
+                    if let firstAssignee = task.assignees?.first?.name {
+                        Text(firstAssignee)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(AppTheme.info)
+                    }
 
-                Spacer()
+                    if task.isTimerRunning == true {
+                        Label("Đang chạy", systemImage: "timer")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(AppTheme.primary)
+                    }
 
-                if let due = task.dueDate {
-                    Text(DateFormatting.formatDate(due))
-                        .font(.caption2)
-                        .foregroundColor(AppTheme.info)
+                    if let due = task.dueDate {
+                        Text(DateFormatting.formatDate(due))
+                            .font(.caption2)
+                            .foregroundColor(AppTheme.textSecondary)
+                    }
+
+                    Spacer()
+
+                    Menu {
+                        ForEach(kanbanStages, id: \.id) { st in
+                            Button {
+                                Task { await quickChangeStatus(task, to: st.id) }
+                            } label: {
+                                Label(st.label, systemImage: task.status == st.id ? "checkmark.circle.fill" : "circle")
+                            }
+                        }
+                    } label: {
+                        Text("Đổi bước ▾")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(AppTheme.info.opacity(0.16))
+                            .foregroundColor(AppTheme.info)
+                            .cornerRadius(8)
+                    }
                 }
             }
         }
@@ -424,6 +429,60 @@ struct TasksBoardView: View {
         .background(AppTheme.surface)
         .cornerRadius(14)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.border, lineWidth: 1))
+    }
+
+    private func nextRecommendedStage(for status: String) -> String {
+        switch status {
+        case "Pending", "Todo": return "In Progress"
+        case "In Progress": return "Review"
+        default: return "Done"
+        }
+    }
+
+    private func quickChangeStatus(_ task: TaskItem, to nextStatus: String) async {
+        guard let token = auth.token else { return }
+        do {
+            let _: TaskItem = try await APIClient.shared.request(
+                "/api/tasks/\(task.id)?context=board",
+                method: "PATCH",
+                body: PatchTaskRequest(status: nextStatus),
+                baseURL: auth.serverURL,
+                token: token
+            )
+            await loadAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func deleteTaskToTrash(_ task: TaskItem) async {
+        guard let token = auth.token else { return }
+        do {
+            try await APIClient.shared.send(
+                "/api/tasks/\(task.id)",
+                method: "DELETE",
+                baseURL: auth.serverURL,
+                token: token
+            )
+            await loadAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func toggleTaskTimer(_ task: TaskItem) async {
+        guard let token = auth.token else { return }
+        do {
+            let _: TaskItem = try await APIClient.shared.request(
+                "/api/tasks/\(task.id)/timer?context=board",
+                method: "POST",
+                baseURL: auth.serverURL,
+                token: token
+            )
+            await loadAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func loadAll() async {
