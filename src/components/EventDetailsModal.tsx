@@ -250,7 +250,7 @@ export default function EventDetailsModal({ eventId, onClose }: { eventId: strin
            <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.8rem', flex: 1, minHeight: 0, overflowY: 'auto' }}>
               <input value={editForm.title} onChange={e => setEditForm({ ...editForm, title: e.target.value })} placeholder={t.eventModal.meetingTitlePlaceholder || "Tiêu đề cuộc họp"} style={{ background: '#1e293b', border: '1px solid #334155', color: 'white', borderRadius: '6px', padding: '0.7rem', flexShrink: 0 }} />
               <input value={editForm.chair} onChange={e => setEditForm({ ...editForm, chair: e.target.value })} placeholder={t.eventModal.meetingChairPlaceholder || "Chủ trì cuộc họp"} style={{ background: '#1e293b', border: '1px solid #334155', color: 'white', borderRadius: '6px', padding: '0.7rem', flexShrink: 0 }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', flexShrink: 0 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem', flexShrink: 0 }}>
                 <input type="datetime-local" value={editForm.startTime} onChange={e => setEditForm({ ...editForm, startTime: e.target.value })} style={{ background: '#1e293b', border: '1px solid #334155', color: 'white', borderRadius: '6px', padding: '0.7rem' }} />
                 <input type="datetime-local" value={editForm.endTime} onChange={e => setEditForm({ ...editForm, endTime: e.target.value })} style={{ background: '#1e293b', border: '1px solid #334155', color: 'white', borderRadius: '6px', padding: '0.7rem' }} />
               </div>

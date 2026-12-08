@@ -164,7 +164,7 @@ export default function TeamPage() {
   const leaderUsers = members.filter(m => m.role === "Leader").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 
   return (
-    <div style={{ padding: "2rem", color: "white", maxWidth: "1200px", margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
+    <div className="teamPageContainer" style={{ padding: "2rem", color: "white", maxWidth: "1200px", margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.5rem" }}>{t.team.title}</h1>
       <p style={{ color: "#9ca3af", marginBottom: "2rem" }}>
         {t.team.subtitle}
@@ -256,8 +256,8 @@ export default function TeamPage() {
                        btn.disabled = false;
                        btn.innerText = t.team.saveBtn;
                     }
-                 }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.5rem', borderRadius: '4px', marginLeft: `${(org.level - 1) * 2}rem`, flexWrap: 'wrap' }}>
-                     <div style={{ minWidth: `200px`, fontSize: '0.8rem', color: '#94a3b8', textAlign: 'left' }}>
+                 }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.5rem', borderRadius: '4px', marginLeft: `${Math.min(org.level - 1, 2) * 0.75}rem`, flexWrap: 'wrap' }}>
+                     <div style={{ minWidth: 0, flex: '1 1 160px', fontSize: '0.8rem', color: '#94a3b8', textAlign: 'left' }}>
                         {t.team.levelPrefix} {org.level} 
                         {org.parentId ? ` (${orgs.find((o: any) => o.id === org.parentId)?.name})` : ''}
                      </div>
@@ -265,7 +265,7 @@ export default function TeamPage() {
                          name="orgName" 
                          defaultValue={org.name} 
                          required 
-                         style={{ flex: 1, padding: '0.5rem', background: '#0f172a', border: '1px solid #334155', color: 'white', borderRadius: '4px' }} 
+                         style={{ flex: '1 1 160px', minWidth: 0, padding: '0.5rem', background: '#0f172a', border: '1px solid #334155', color: 'white', borderRadius: '4px' }} 
                      />
                      <button name="saveBtn" type="submit" style={{ padding: '0.5rem 1rem', background: '#f97316', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold' }}>
                          {t.team.saveBtn}
@@ -307,12 +307,12 @@ export default function TeamPage() {
                       <div style={{ width: '100%', borderTop: '1px solid #1e293b', marginTop: '0.5rem', paddingTop: '0.5rem' }}>
                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
                            <strong style={{ color: '#cbd5e1', fontSize: '0.85rem' }}>{t.team.leadership}</strong>
-                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                             <select value={getLeadershipDraft(org.id).userId} onChange={(e) => setLeadershipDraft(org.id, { userId: e.target.value })} style={{ padding: '0.4rem', background: '#0f172a', color: 'white', border: '1px solid #334155', borderRadius: '4px', minWidth: '180px' }}>
+                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', width: '100%' }}>
+                             <select value={getLeadershipDraft(org.id).userId} onChange={(e) => setLeadershipDraft(org.id, { userId: e.target.value })} style={{ padding: '0.4rem', background: '#0f172a', color: 'white', border: '1px solid #334155', borderRadius: '4px', flex: '1 1 150px', minWidth: 0 }}>
                                <option value="">{t.team.selectLeader}</option>
                                {leaderUsers.map(user => <option key={user.id} value={user.id}>{user.name || user.email}</option>)}
                              </select>
-                             <input placeholder="Title" value={getLeadershipDraft(org.id).title} onChange={(e) => setLeadershipDraft(org.id, { title: e.target.value })} style={{ padding: '0.4rem', background: '#0f172a', color: 'white', border: '1px solid #334155', borderRadius: '4px', width: '130px' }} />
+                             <input placeholder="Title" value={getLeadershipDraft(org.id).title} onChange={(e) => setLeadershipDraft(org.id, { title: e.target.value })} style={{ padding: '0.4rem', background: '#0f172a', color: 'white', border: '1px solid #334155', borderRadius: '4px', flex: '1 1 110px', minWidth: 0 }} />
                              <select value={getLeadershipDraft(org.id).scope} onChange={(e) => setLeadershipDraft(org.id, { scope: e.target.value })} style={{ padding: '0.4rem', background: '#0f172a', color: 'white', border: '1px solid #334155', borderRadius: '4px' }}>
                                <option value="primary">primary</option>
                                <option value="deputy">deputy</option>
@@ -351,13 +351,13 @@ export default function TeamPage() {
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <input 
           type="search" 
           placeholder={t.team.searchPlaceholder} 
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          style={{ width: "100%", maxWidth: "400px", padding: "0.6rem 1rem", background: "rgba(0,0,0,0.4)", border: "1px solid #f97316", color: "white", borderRadius: "20px", outline: "none", fontSize: "0.95rem" }}
+          style={{ flex: '1 1 220px', maxWidth: "400px", padding: "0.6rem 1rem", background: "rgba(0,0,0,0.4)", border: "1px solid #f97316", color: "white", borderRadius: "20px", outline: "none", fontSize: "0.95rem" }}
         />
         <span style={{ fontSize: '0.85rem', color: '#9ca3af' }}>{t.team.showingMembers.replace('{count}', filteredMembers.length.toString())}</span>
       </div>
@@ -378,7 +378,7 @@ export default function TeamPage() {
                {filteredMembers.map(m => (
                   <React.Fragment key={m.id}>
                     <tr onClick={() => setExpandedMemberId(expandedMemberId === m.id ? null : m.id)} style={{ borderBottom: expandedMemberId === m.id ? "none" : "1px solid #1e293b", cursor: "pointer", background: expandedMemberId === m.id ? "rgba(255,255,255,0.02)" : "transparent" }}>
-                       <td data-label={t.team.colName} style={{ padding: "1rem", fontWeight: "bold" }}>
+                       <td data-label={t.team.colName} style={{ padding: "1rem", fontWeight: "bold", flexDirection: "column", alignItems: "flex-end" }}>
                           {editingMemberId === m.id ? (
                             <input
                               value={editName}
@@ -387,13 +387,13 @@ export default function TeamPage() {
                               style={{ width: "100%", padding: "0.35rem", background: "#0f172a", color: "white", border: "1px solid #475569", borderRadius: "4px", fontWeight: "bold" }}
                             />
                           ) : (
-                            <>
+                            <div>
                               {m.name || t.team.unknown}
                               <span style={{ marginLeft: '10px', fontSize: '0.7rem', color: '#64748b' }}>{expandedMemberId === m.id ? '▼' : '▶'}</span>
-                            </>
+                            </div>
                           )}
                           {editingMemberId !== m.id && m.leaderships && m.leaderships.length > 0 && (
-                            <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                            <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.3rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                               {m.leaderships.map((leadership: any) => (
                                 <span key={leadership.id} style={{ background: 'rgba(37,99,235,0.16)', border: '1px solid rgba(96,165,250,0.35)', color: '#bfdbfe', padding: '0.12rem 0.35rem', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 500 }}>
                                   Leader of: L{leadership.orgUnit?.level} {leadership.orgUnit?.name}{leadership.isPrimary ? ' - primary' : ''}
@@ -402,7 +402,7 @@ export default function TeamPage() {
                             </div>
                           )}
                        </td>
-                       <td data-label={t.team.colEmail} style={{ padding: "1rem", color: "#94a3b8" }}>{m.email}</td>
+                       <td data-label={t.team.colEmail} style={{ padding: "1rem", color: "#94a3b8", wordBreak: "break-all" }}>{m.email}</td>
                        <td data-label={t.team.colUnit} style={{ padding: "1rem" }}>
                           {editingMemberId === m.id ? (
                               <select 
@@ -498,7 +498,7 @@ export default function TeamPage() {
                                     const headCountLabel = t2._count?.assignees > 1 ? t.team.sharedAcross.replace('{count}', t2._count.assignees) : ``;
 
                                     return (
-                                       <div key={t2.id} style={{ display: 'flex', justifyContent: 'space-between', background: '#0f172a', padding: '0.75rem', borderRadius: '4px', borderLeft: `3px solid ${t2.status === "Review" ? '#f97316' : '#64748b'}` }}>
+                                       <div key={t2.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', justifyContent: 'space-between', background: '#0f172a', padding: '0.75rem', borderRadius: '4px', borderLeft: `3px solid ${t2.status === "Review" ? '#f97316' : '#64748b'}` }}>
                                           <div style={{ display: 'flex', flexDirection: 'column' }}>
                                             <strong>{t2.title}</strong>
                                             <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{t.team.statusLabel} {t2.status} | {t.team.totalEst} {t2.estimatedHours || 0} {t.team.hrsLabel} {headCountLabel}</span>
@@ -520,7 +520,7 @@ export default function TeamPage() {
                                 const isPrivate = e.title.includes("Private") || e.isPrivate;
                                 
                                 return (
-                                    <div key={`evt-${e.id}`} style={{ display: 'flex', justifyContent: 'space-between', background: 'rgba(249, 115, 22, 0.1)', padding: '0.75rem', borderRadius: '4px', borderLeft: `3px solid ${isPrivate ? '#94a3b8' : '#f97316'}`, marginTop: '0.5rem' }}>
+                                    <div key={`evt-${e.id}`} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', justifyContent: 'space-between', background: 'rgba(249, 115, 22, 0.1)', padding: '0.75rem', borderRadius: '4px', borderLeft: `3px solid ${isPrivate ? '#94a3b8' : '#f97316'}`, marginTop: '0.5rem' }}>
                                       <div style={{ display: 'flex', flexDirection: 'column' }}>
                                         <strong>{isPrivate ? "🔒" : "🎥"} {e.title}</strong>
                                         <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{t.team.startsLabel} {startStr}</span>

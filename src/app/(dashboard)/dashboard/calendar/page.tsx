@@ -316,6 +316,7 @@ export default function CalendarPage() {
                      alignItems: 'center',
                      justifyContent: 'flex-start',
                      paddingTop: '6px',
+                     paddingBottom: '6px',
                      gap: '4px',
                      cursor: 'pointer',
                      outline: isSelected ? '2px solid #f97316' : isToday ? '1px solid rgba(249, 115, 22,0.4)' : 'none',
@@ -466,6 +467,7 @@ export default function CalendarPage() {
             {/* ── 24‑hour timeline  ─────────────────────── */}
             <div 
                id="calendar-daily-scroll"
+               className={styles.dailyScroll}
                style={{ flex: 1, overflowY: 'auto', background: '#0f1829' }}
                onScroll={(e) => sessionStorage.setItem("calScrollTop", e.currentTarget.scrollTop.toString())}
             >
@@ -614,6 +616,7 @@ export default function CalendarPage() {
                       alignItems: 'center',
                       justifyContent: 'flex-start',
                       paddingTop: '5px',
+                      paddingBottom: '5px',
                       gap: '3px',
                       cursor: 'pointer',
                       outline: isActive ? '2px solid #f97316' : isToday ? '1px solid rgba(249, 115, 22,0.4)' : 'none',
@@ -669,15 +672,17 @@ export default function CalendarPage() {
     <div className={styles.calendarContainer}>
       <header className={styles.header}>
         <div>
-          <h1 className={styles.title} style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-             {t.calendar.title}
-             <button onClick={() => setShowScheduler(true)} style={{ background: 'linear-gradient(90deg, #f97316, #ea580c)', border: 'none', color: 'white', padding: '0.4rem 1rem', borderRadius: '24px', fontSize: '0.9rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 6px -1px rgba(234, 88, 12, 0.5)' }}>
+          <h1 className={styles.title} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+             <span>{t.calendar.title}</span>
+          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+             <button onClick={() => setShowScheduler(true)} style={{ background: 'linear-gradient(90deg, #f97316, #ea580c)', border: 'none', color: 'white', padding: '0.4rem 1rem', borderRadius: '24px', fontSize: '0.85rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 6px -1px rgba(234, 88, 12, 0.5)' }}>
                 {t.calendar.outlookAssistant}
              </button>
              <button onClick={() => setShowIntegrations(prev => !prev)} style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.4)', color: '#6ee7b7', padding: '0.4rem 1rem', borderRadius: '24px', fontSize: '0.85rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 {t.calendar.syncCalendarBtn || "Đồng bộ lịch"}
              </button>
-          </h1>
+          </div>
           <p className={styles.subtitle}>
             {t.calendar.viewingAs} <strong>{session?.user?.role}</strong> - {
               session?.user?.role === "Admin" ? t.calendar.allSchedules : 
@@ -688,7 +693,7 @@ export default function CalendarPage() {
         
         <div className={styles.controlsGroup}>
            {/* Display Toggles */}
-           <div style={{ display: 'flex', gap: '1rem', marginRight: '1.5rem', alignItems: 'center' }}>
+           <div className={styles.filterToggleGroup} style={{ display: 'flex', gap: '1rem', marginRight: '1.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#f97316', fontSize: '0.85rem', cursor: 'pointer', fontWeight: 'bold' }}>
                <input type="checkbox" checked={showTasks} onChange={e => setShowTasks(e.target.checked)} style={{ accentColor: '#f97316', width: '16px', height: '16px' }} />
                {t.calendar.tasksFilter}
@@ -728,7 +733,7 @@ export default function CalendarPage() {
            </div>
 
            {/* View Mode Segmented Control */}
-           <div style={{ display: 'flex', background: 'rgba(0,0,0,0.4)', borderRadius: '24px', padding: '4px', marginLeft: '1.5rem', border: '1px solid rgba(255,255,255,0.05)' }}>
+           <div className={styles.viewSwitchGroup} style={{ display: 'flex', background: 'rgba(0,0,0,0.4)', borderRadius: '24px', padding: '4px', marginLeft: '1.5rem', border: '1px solid rgba(255,255,255,0.05)' }}>
              <button onClick={() => setViewMode("day")} style={{ border: 'none', background: viewMode === "day" ? '#f97316' : 'transparent', color: viewMode === "day" ? 'white' : '#94a3b8', padding: '6px 16px', borderRadius: '24px', cursor: 'pointer', transition: 'all 0.2s', fontWeight: 'bold' }}>{t.calendar.dayMode}</button>
              <button onClick={() => setViewMode("week")} style={{ border: 'none', background: viewMode === "week" ? '#f97316' : 'transparent', color: viewMode === "week" ? 'white' : '#94a3b8', padding: '6px 16px', borderRadius: '24px', cursor: 'pointer', transition: 'all 0.2s', fontWeight: 'bold' }}>{t.calendar.weekMode}</button>
              <button onClick={() => setViewMode("month")} style={{ border: 'none', background: viewMode === "month" ? '#f97316' : 'transparent', color: viewMode === "month" ? 'white' : '#94a3b8', padding: '6px 16px', borderRadius: '24px', cursor: 'pointer', transition: 'all 0.2s', fontWeight: 'bold' }}>{t.calendar.monthMode}</button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
+import styles from "@/app/(dashboard)/dashboard/board.module.css";
 
 interface BoardAssignDropZoneProps {
   boardId: string;
@@ -25,9 +26,8 @@ export default function BoardAssignDropZone({
   return (
     <div
       ref={setNodeRef}
+      className={styles.boardAssignDropZone}
       style={{
-        minWidth: "260px",
-        maxWidth: "260px",
         borderRadius: "18px",
         border: `2px dashed ${isOver ? "#fb923c" : "rgba(249, 115, 22, 0.35)"}`,
         background: isOver ? "rgba(249, 115, 22, 0.16)" : "rgba(15, 23, 42, 0.55)",

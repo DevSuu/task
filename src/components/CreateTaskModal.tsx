@@ -289,7 +289,7 @@ export default function CreateTaskModal({ onClose, onCreate, defaultBoardId }: C
             />
           </div>
           
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
             <div className={styles.inputGroup}>
               <label>{t.modal.createTask.taskTypeLabel}</label>
               <select value={taskType} onChange={(e) => setTaskType(e.target.value)}>
@@ -339,7 +339,7 @@ export default function CreateTaskModal({ onClose, onCreate, defaultBoardId }: C
                               {groupMatches && groupCanBeAdded && (
                                  <div 
                                    onClick={() => { setAssigneeGroups(prev => Array.from(new Set([...prev, org.id]))); setShowAssigneeSelect(false); setAssigneeSearch(""); }}
-                                   style={{ padding: '0.5rem', paddingLeft: `${(org.level - 1) * 1.5}rem`, cursor: 'pointer', background: 'rgba(168, 85, 247, 0.1)', color: '#d8b4fe', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
+                                   style={{ padding: '0.5rem', paddingLeft: `${Math.min(org.level - 1, 3) * 0.65 + 0.5}rem`, cursor: 'pointer', background: 'rgba(168, 85, 247, 0.1)', color: '#d8b4fe', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
                                  >
                                    {t.modal.createTask.tagAllOf} {String(org.name)}
                                  </div>
@@ -348,7 +348,7 @@ export default function CreateTaskModal({ onClose, onCreate, defaultBoardId }: C
                                  <div 
                                    key={u.id}
                                    onClick={() => { setAssignees(prev => Array.from(new Set([...prev, u.id]))); setShowAssigneeSelect(false); setAssigneeSearch(""); }}
-                                   style={{ padding: '0.5rem', paddingLeft: `${((org.level - 1) * 1.5) + 1}rem`, cursor: 'pointer', color: '#e2e8f0', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.02)' }}
+                                   style={{ padding: '0.5rem', paddingLeft: `${Math.min(org.level - 1, 3) * 0.65 + 0.85}rem`, cursor: 'pointer', color: '#e2e8f0', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', borderBottom: '1px solid rgba(255,255,255,0.02)' }}
                                  >
                                    <span>{u.name}</span>
                                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{String(org.name)}</span>
@@ -410,7 +410,7 @@ export default function CreateTaskModal({ onClose, onCreate, defaultBoardId }: C
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
             <div className={styles.inputGroup}>
               <label>{t.modal.createTask.dueDateLabel}</label>
               <input 

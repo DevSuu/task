@@ -62,7 +62,7 @@ export function BulkMachineImporter() {
   return (
     <div className="eq-admin-split-right">
       <section className="eq-panel" style={{ padding: '1.5rem' }}>
-        <div className="eq-panel-title-bar" style={{ paddingBottom: '1rem', marginBottom: '1.5rem', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+        <div className="eq-panel-title-bar" style={{ paddingBottom: '1rem', marginBottom: '1.5rem', display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
           <div>
             <h2 className="eq-panel-title">{t.equipment.bulkImportTitle || "Bulk Import Machines"}</h2>
             <p className="eq-subtitle" style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>{t.equipment.bulkImportSubtitle || "Paste CSV rows or upload a spreadsheet exported as CSV."}</p>

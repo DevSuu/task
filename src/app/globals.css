@@ -124,22 +124,34 @@ a {
     min-height: 44px;
   }
 
-  table:not(.dx-table), 
-  table:not(.dx-table) thead, 
-  table:not(.dx-table) tbody, 
-  table:not(.dx-table) th, 
-  table:not(.dx-table) td, 
-  table:not(.dx-table) tr { 
+  .hide-on-mobile {
+    display: none !important;
+  }
+
+  .eq-table-wrapper {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .eq-table {
+    min-width: 600px;
+  }
+
+  table:not(.dx-table):not(.eq-table), 
+  table:not(.dx-table):not(.eq-table) thead, 
+  table:not(.dx-table):not(.eq-table) tbody, 
+  table:not(.dx-table):not(.eq-table) th, 
+  table:not(.dx-table):not(.eq-table) td, 
+  table:not(.dx-table):not(.eq-table) tr { 
     display: block; 
   }
   
-  table:not(.dx-table) thead tr { 
+  table:not(.dx-table):not(.eq-table) thead tr { 
     position: absolute;
     top: -9999px;
     left: -9999px;
   }
   
-  table:not(.dx-table) tr { 
+  table:not(.dx-table):not(.eq-table) tr { 
     margin-bottom: 1rem;
     border: 1px solid #334155;
     border-radius: 8px;
@@ -147,28 +159,41 @@ a {
     background-color: rgba(255,255,255,0.02);
   }
   
-  table:not(.dx-table) td { 
+  table:not(.dx-table):not(.eq-table) td { 
     border: none;
     position: relative;
     padding-left: 45%; 
     text-align: right !important;
     min-height: 40px;
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
     justify-content: flex-end;
     align-items: center;
   }
 
-  table:not(.dx-table) td::before { 
+  table:not(.dx-table):not(.eq-table) td::before { 
     content: attr(data-label); 
     position: absolute;
     left: 0.5rem;
     width: 40%;
     text-align: left;
-    white-space: nowrap;
+    white-space: normal;
+    line-height: 1.2;
     font-size: 0.75rem;
     font-weight: 700;
     color: #64748b;
     text-transform: uppercase;
+  }
+
+  table:not(.dx-table):not(.eq-table) td[colspan] {
+    display: block !important;
+    padding: 0.85rem !important;
+    text-align: left !important;
+  }
+
+  table:not(.dx-table):not(.eq-table) td[colspan]::before {
+    display: none !important;
   }
 }
 

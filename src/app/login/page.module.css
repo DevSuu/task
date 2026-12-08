@@ -1,5 +1,7 @@
 .container {
-  min-height: 100vh;
+  min-height: 100dvh;
+  padding: calc(1.25rem + var(--safe-top, 0px)) 1rem calc(1.5rem + var(--safe-bottom, 0px));
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,6 +18,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   width: 100%;
   max-width: 400px;
+  box-sizing: border-box;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
   animation: slideUp 0.5s ease-out;
 }
@@ -28,6 +31,16 @@
   background: linear-gradient(to right, #00c6ff, #0072ff);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+@media (max-width: 480px) {
+  .loginBox {
+    padding: 2.25rem 1.25rem 1.5rem;
+  }
+
+  .title {
+    font-size: 1.6rem;
+  }
 }
 
 .subtitle {

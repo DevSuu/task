@@ -61,7 +61,7 @@ function ResetPasswordForm() {
   return (
     <div className={styles.container}>
       <div className={styles.loginBox}>
-        <h1 className={styles.title}>TaskFlow</h1>
+        <h1 className={styles.title}>UTT-Smart</h1>
         <p className={styles.subtitle}>Enter your new secure password</p>
 
         {status === "success" ? (

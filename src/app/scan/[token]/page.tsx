@@ -44,8 +44,8 @@ export default async function ScanLandingPage({ params }: { params: Promise<{ to
   const lowConsumables = consumableWarnings(machine.id, data.consumables, 2);
 
   return (
-    <div style={{ width: '100%', minHeight: '100vh', backgroundColor: '#0b0f19', color: '#cbd5e1' }}>
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '1.5rem 1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div style={{ width: '100%', minHeight: '100dvh', backgroundColor: '#0b0f19', color: '#cbd5e1' }}>
+      <div style={{ maxWidth: '600px', margin: '0 auto', padding: 'calc(1.25rem + var(--safe-top, 0px)) 1rem calc(1.5rem + var(--safe-bottom, 0px))', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.25rem 0 0.5rem 0' }}>
         <Link href="/hub" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none' }}>
           <img src="/utt-logo-transparent.png" alt="UTT Logo" style={{ height: '38px', width: 'auto', objectFit: 'contain' }} />

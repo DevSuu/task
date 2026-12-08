@@ -639,8 +639,12 @@
   color: #ef4444 !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .dropdownContent {
+    display: none !important;
+  }
+
+  .desktopOnlyEquipDropdown {
     display: none !important;
   }
   
@@ -649,8 +653,17 @@
   }
 }
 
-@media (min-width: 769px) {
+@media (min-width: 1025px) {
+  .navLinks {
+    overflow: visible;
+    flex-wrap: wrap;
+  }
+
   .mobileDrawerOverlay {
+    display: none !important;
+  }
+
+  .mobileQrQuickBtn {
     display: none !important;
   }
 }
@@ -1067,20 +1080,20 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .adminToolbarCollapsedWrapper {
-    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    right: calc(1rem + env(safe-area-inset-right, 0px));
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    right: calc(0.85rem + env(safe-area-inset-right, 0px));
   }
 
   .adminToolbar {
-    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    right: calc(1rem + env(safe-area-inset-right, 0px));
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    right: calc(0.85rem + env(safe-area-inset-right, 0px));
     flex-wrap: wrap;
     gap: 0.5rem;
     border-radius: 16px;
     padding: 0.6rem;
-    max-width: calc(100vw - 2rem);
+    max-width: calc(100vw - 1.7rem);
   }
 }
 

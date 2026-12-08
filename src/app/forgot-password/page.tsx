@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
         >
            ← Go Back
         </button>
-        <h1 className={styles.title} style={{ marginTop: '1.5rem' }}>TaskFlow</h1>
+        <h1 className={styles.title} style={{ marginTop: '1.5rem' }}>UTT-Smart</h1>
         <p className={styles.subtitle}>Secure Password Recovery</p>
 
         {status === "success" ? (

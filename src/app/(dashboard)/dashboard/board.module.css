@@ -146,7 +146,8 @@
     gap: 1rem;
   }
 
-  .kanbanBoard > div {
+  .kanbanBoard > div,
+  .stackedPipeline > div {
     flex: 0 0 calc(100vw - 1.5rem) !important;
     scroll-snap-align: center;
   }
@@ -173,13 +174,46 @@
     font-size: 1.35rem;
   }
 
+  .stackedPipeline {
+    display: contents;
+  }
+
   .column {
-    height: calc(100dvh - 215px) !important;
+    height: calc(100dvh - 285px) !important;
+    min-height: 48dvh;
     min-width: 0;
   }
 
-  .stackedPipeline {
-    height: calc(100dvh - 215px) !important;
+  .sidebarWrapper {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(280px, 84vw);
+    z-index: 200;
+    background: #131624;
+    padding-top: calc(1rem + var(--safe-top, 0px));
+    padding-bottom: calc(4.5rem + var(--safe-bottom, 0px));
+    overflow-y: auto;
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.7);
+  }
+
+  .aiSearchWrapper {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .mobileStageBar {
+    display: flex;
+  }
+
+  .mobileSidebarBackdrop {
+    display: block;
+  }
+
+  .boardAssignDropZone {
+    max-width: none !important;
+    min-width: 0 !important;
   }
 
   .columnHeader {
@@ -290,12 +324,70 @@
   min-width: 220px;
 }
 
+/* 📱 Mobile Kanban Stage Switcher Bar */
+.mobileStageBar {
+  display: none;
+  flex-shrink: 0;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding: 0 0 0.65rem;
+  scrollbar-width: none;
+}
+
+.mobileStageBar::-webkit-scrollbar {
+  display: none;
+}
+
+.mobileStageBtn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  min-height: 36px !important;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(26, 29, 45, 0.85);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.mobileStageBtnActive {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35);
+}
+
+.mobileStageCount {
+  background: rgba(0, 0, 0, 0.28);
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.mobileSidebarBackdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 199;
+  background: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.boardAssignDropZone {
+  min-width: 260px;
+  max-width: 260px;
+}
+
 /* 📱 Progressive Web App (PWA) Standalone Display Mode Kanban Heights Overrides */
 @media (display-mode: standalone) {
   .column {
-    height: calc(100dvh - 245px) !important;
-  }
-  .stackedPipeline {
-    height: calc(100dvh - 245px) !important;
+    height: calc(100dvh - 285px) !important;
   }
 }

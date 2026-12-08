@@ -86,15 +86,15 @@ export default function AdminPage() {
   }
 
   return (
-    <div style={{ padding: "1.5rem", color: "#e2e8f0", overflow: "auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: "1rem", alignItems: "center", marginBottom: "1rem" }}>
+    <div style={{ padding: "1rem", color: "#e2e8f0", overflow: "auto", boxSizing: "border-box" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "0.75rem", alignItems: "center", marginBottom: "1rem" }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: "1.5rem" }}>{t.admin.title}</h1>
+          <h1 style={{ margin: 0, fontSize: "1.45rem" }}>{t.admin.title}</h1>
           <p style={{ margin: "0.35rem 0 0", color: "#94a3b8", fontSize: "0.9rem" }}>
             {t.admin.subtitle}
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0 }}>
           {(["vi", "en"] as Locale[]).map((item) => (
             <button
               key={item}
@@ -126,12 +126,12 @@ export default function AdminPage() {
           const currentValue = drafts[key] ?? "";
           const isCustomized = currentValue.length > 0 && currentValue !== defaultValue;
           return (
-            <div key={key} style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: "8px", padding: "0.9rem", display: "grid", gap: "0.6rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: "1rem", color: "#94a3b8", fontSize: "0.78rem" }}>
-                <code>{key}</code>
-                {isCustomized && <span style={{ color: "#f97316", fontWeight: 700 }}>{t.admin.customLabel}</span>}
+            <div key={key} style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: "8px", padding: "0.9rem", display: "grid", gap: "0.6rem", minWidth: 0 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "0.5rem", color: "#94a3b8", fontSize: "0.78rem", minWidth: 0 }}>
+                <code style={{ overflowWrap: "anywhere", wordBreak: "break-word", minWidth: 0 }}>{key}</code>
+                {isCustomized && <span style={{ color: "#f97316", fontWeight: 700, flexShrink: 0 }}>{t.admin.customLabel}</span>}
               </div>
-              <div style={{ color: "#64748b", fontSize: "0.82rem" }}>{t.admin.defaultLabel} {defaultValue}</div>
+              <div style={{ color: "#64748b", fontSize: "0.82rem", overflowWrap: "anywhere", wordBreak: "break-word", minWidth: 0 }}>{t.admin.defaultLabel} {defaultValue}</div>
               <textarea
                 value={currentValue || defaultValue}
                 onChange={(event) => setDrafts((prev) => ({ ...prev, [key]: event.target.value }))}

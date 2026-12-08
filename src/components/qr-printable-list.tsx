@@ -183,7 +183,7 @@ export function QrPrintableList({ qrCards }: { qrCards: MachineQrCard[] }) {
         className="printable-qr-grid"
         style={{
           display: "grid",
-          gridTemplateColumns: `repeat(auto-fill, minmax(${minWidth}, 1fr))`,
+          gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minWidth}), 1fr))`,
           gap: "1.5rem",
           transition: "grid-template-columns 0.2s ease"
         }}
@@ -200,7 +200,7 @@ export function QrPrintableList({ qrCards }: { qrCards: MachineQrCard[] }) {
               justifyContent: "space-between"
             }}
           >
-            <div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", alignItems: "center" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img 
                 src={dataUrl} 

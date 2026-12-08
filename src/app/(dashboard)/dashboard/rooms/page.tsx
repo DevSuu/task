@@ -769,7 +769,7 @@ export default function AdminRoomsPage() {
             <>
               <div
                 className={styles.matrixHeader}
-                style={{ gridTemplateColumns: `75px repeat(${Math.max(1, rooms.length)}, 1fr)` }}
+                style={{ gridTemplateColumns: `75px repeat(${Math.max(1, rooms.length)}, minmax(130px, 1fr))`, minWidth: "max-content" }}
               >
                 <div className={styles.matrixHeaderCell} style={{ color: "#64748b", fontSize: "0.75rem", fontWeight: 700 }}>
                   <Clock className="w-4 h-4 mx-auto mb-1 text-slate-500" />
@@ -797,7 +797,7 @@ export default function AdminRoomsPage() {
                   <div
                     key={hour}
                     className={styles.matrixHourRow}
-                    style={{ gridTemplateColumns: `75px repeat(${Math.max(1, rooms.length)}, 1fr)` }}
+                    style={{ gridTemplateColumns: `75px repeat(${Math.max(1, rooms.length)}, minmax(130px, 1fr))`, minWidth: "max-content" }}
                   >
                     <div className={styles.timeLabel}>
                       {hour.toString().padStart(2, "0")}:00
@@ -1084,14 +1084,14 @@ export default function AdminRoomsPage() {
               background: "#0f172a",
               border: "1px solid #334155",
               borderRadius: "12px",
-              padding: "2rem",
-              width: "90%",
+              padding: "1.15rem",
+              width: "95%",
               maxWidth: "800px",
-              maxHeight: "90vh",
+              maxHeight: "90dvh",
               overflowY: "auto",
               display: "flex",
               flexDirection: "column",
-              gap: "1.5rem",
+              gap: "1.25rem",
               boxShadow: "0 20px 40px rgba(0,0,0,0.7)"
             }}
           >
@@ -1151,7 +1151,7 @@ export default function AdminRoomsPage() {
                 <h3 style={{ margin: 0, color: "#60a5fa", fontSize: "1.1rem", fontWeight: "bold" }}>
                   {t.rooms.editRoomTitle.replace("{name}", editingRoom.name)}
                 </h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
                   <div>
                     <label
                       style={{
@@ -1212,7 +1212,7 @@ export default function AdminRoomsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
                   <div>
                     <label
                       style={{
@@ -1281,7 +1281,7 @@ export default function AdminRoomsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
                   <div>
                     <label
                       style={{
@@ -1401,7 +1401,7 @@ export default function AdminRoomsPage() {
                 <h3 style={{ margin: 0, color: "#f97316", fontSize: "1.1rem", fontWeight: "bold" }}>
                   {t.rooms.addNewRoom}
                 </h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
                   <div>
                     <label
                       style={{
@@ -1463,7 +1463,7 @@ export default function AdminRoomsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
                   <div>
                     <label
                       style={{
@@ -1532,7 +1532,7 @@ export default function AdminRoomsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
                   <div>
                     <label
                       style={{
@@ -1628,8 +1628,8 @@ export default function AdminRoomsPage() {
               <h3 style={{ borderBottom: "1px solid #334155", paddingBottom: "0.5rem", color: "#cbd5e1" }}>
                 {t.rooms.configuredRooms}
               </h3>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.85rem" }}>
+              <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+                <table className="dx-table" style={{ width: "100%", minWidth: "620px", borderCollapse: "collapse", textAlign: "left", fontSize: "0.85rem" }}>
                   <thead>
                     <tr style={{ background: "#1e293b", color: "#94a3b8" }}>
                       <th style={{ padding: "0.5rem" }}>{t.rooms.roomName}</th>

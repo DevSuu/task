@@ -1,5 +1,3 @@
-export type SimulatorTab = "tasks" | "calendar" | "qr" | "equipment" | "notifications";
-
 export type DevicePresetId = "iphone15pro" | "iphone16promax" | "iphonese";
 
 export interface DevicePreset {
@@ -16,69 +14,38 @@ export const DEVICE_PRESETS: DevicePreset[] = [
   { id: "iphonese", label: "iPhone SE (375×667)", width: 375, height: 667, classicBezel: true },
 ];
 
-export interface MobileUser {
+export interface QuickJumpModule {
   id: string;
-  name: string;
-  email: string;
-  role: string;
-  equipHubRole?: string | null;
-  department?: string | null;
-  orgUnitId?: string | null;
+  label: string;
+  path: string;
+  icon: string;
+  group: "Công việc" | "Cơ sở vật chất" | "Hiệu suất & Nhân sự" | "Quản trị";
 }
 
-export interface TaskItem {
-  id: string;
-  title: string;
-  description?: string | null;
-  status: string;
-  priority?: string | null;
-  taskType?: string | null;
-  dueDate?: string | null;
-  isPrivate?: boolean;
-  assignees?: Array<{ id?: string; name?: string | null; email?: string | null }>;
-  subtasks?: SubtaskItem[];
-}
+export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
+  { id: "board", label: "Bảng Kanban", path: "/dashboard", icon: "📋", group: "Công việc" },
+  { id: "calendar", label: "Lịch biểu", path: "/dashboard/calendar", icon: "📅", group: "Công việc" },
+  { id: "roadmap", label: "Lộ trình", path: "/dashboard/roadmap", icon: "🗺️", group: "Công việc" },
 
-export interface SubtaskItem {
-  id: string;
-  title: string;
-  isCompleted: boolean;
-}
+  { id: "rooms", label: "Phòng họp", path: "/dashboard/rooms", icon: "🏢", group: "Cơ sở vật chất" },
+  { id: "hub", label: "Cổng QR Hub", path: "/hub", icon: "🏷️", group: "Cơ sở vật chất" },
+  { id: "machines", label: "Danh mục TB", path: "/machines", icon: "⚙️", group: "Cơ sở vật chất" },
+  { id: "equip_cal", label: "Lịch Thiết bị", path: "/machines/calendar", icon: "🗓️", group: "Cơ sở vật chất" },
+  { id: "wiki", label: "Tài liệu Wiki", path: "/dashboard/wiki", icon: "📖", group: "Cơ sở vật chất" },
 
-export interface TaskCommentItem {
-  id: string;
-  content: string;
-  createdAt: string;
-  author?: { id: string; name?: string | null; email?: string | null } | null;
-}
+  { id: "pvc", label: "PVCD", path: "/dashboard/pvc", icon: "📈", group: "Hiệu suất & Nhân sự" },
+  { id: "analytics", label: "Thống kê", path: "/dashboard/analytics", icon: "📊", group: "Hiệu suất & Nhân sự" },
+  { id: "team", label: "Thành viên", path: "/dashboard/team", icon: "👥", group: "Hiệu suất & Nhân sự" },
+  { id: "trash", label: "Thùng rác", path: "/dashboard/trash", icon: "🗑️", group: "Hiệu suất & Nhân sự" },
 
-export interface DirectoryMember {
-  id: string;
-  name?: string | null;
-  email?: string | null;
-}
-
-export interface CalendarEventItem {
-  id: string;
-  title: string;
-  description?: string | null;
-  startTime: string;
-  endTime: string;
-  isPrivate?: boolean;
-  meetingLink?: string | null;
-  isMachineBooking?: boolean;
-  bookingId?: string | null;
-  room?: { id: string; name: string; capacity?: number } | null;
-}
-
-export interface RoomItem {
-  id: string;
-  name: string;
-  capacity?: number;
-  keyPerson?: string | null;
-  itPerson?: string | null;
-  approver?: string | null;
-}
+  { id: "admin_i18n", label: "Quản trị UI", path: "/dashboard/admin", icon: "👑", group: "Quản trị" },
+  { id: "admin_machines", label: "Tài sản QR", path: "/admin/machines", icon: "🏷️", group: "Quản trị" },
+  { id: "admin_users", label: "Thành viên TB", path: "/admin/users", icon: "👥", group: "Quản trị" },
+  { id: "admin_training", label: "Đào tạo TB", path: "/admin/training", icon: "🎓", group: "Quản trị" },
+  { id: "admin_maint", label: "Bảo trì TB", path: "/admin/maintenance", icon: "🛡️", group: "Quản trị" },
+  { id: "admin_consum", label: "Vật tư TB", path: "/admin/consumables", icon: "📦", group: "Quản trị" },
+  { id: "admin_notif", label: "Thông báo TB", path: "/admin/notifications", icon: "🔔", group: "Quản trị" },
+];
 
 export interface MachineItem {
   id: string;
@@ -87,49 +54,8 @@ export interface MachineItem {
   qrToken: string;
   status: string;
   location?: string | null;
-  description?: string | null;
-  orgUnitId?: string | null;
-  orgUnit?: { id: string; name: string } | null;
-}
-
-export interface BookingItem {
-  id: string;
-  machineId: string;
-  userId?: string;
-  status: string;
-  startsAt: string;
-  endsAt: string;
-  experimentNotes?: string | null;
-  machine?: { id: string; name: string; qrToken?: string; location?: string | null } | null;
-  user?: { id: string; name?: string | null; email?: string | null } | null;
 }
 
 export interface EquipmentPayload {
-  currentUser: {
-    id: string;
-    fullName?: string;
-    name?: string;
-    role: string;
-  } | null;
-  matchedMachine: MachineItem | null;
   machines: MachineItem[];
-  myBookings: BookingItem[];
-  activeBookings: BookingItem[];
-  orgUnits: Array<{ id: string; name: string }>;
-}
-
-export interface NotificationItem {
-  id: string;
-  title?: string | null;
-  message: string;
-  isRead: boolean;
-  createdAt: string;
-  taskId?: string | null;
-}
-
-export interface UserPreferences {
-  role?: string | null;
-  pvcRole?: string | null;
-  weeklyBriefingEnabled?: boolean;
-  dailyBriefingEnabled?: boolean;
 }

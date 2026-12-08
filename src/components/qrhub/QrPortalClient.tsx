@@ -492,8 +492,10 @@ export function QrPortalClient({
                     style={{
                       position: "absolute",
                       top: "calc(100% + 6px)",
+                      left: "auto",
                       right: 0,
-                      minWidth: "215px",
+                      maxWidth: "calc(100vw - 1.5rem)",
+                      minWidth: "205px",
                       background: "#151928",
                       border: "1px solid rgba(255, 255, 255, 0.14)",
                       borderRadius: "12px",
@@ -985,7 +987,7 @@ export function QrPortalClient({
                 Hiện không có nhiệm vụ nào cần xử lý.
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "1rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "1rem" }}>
                 {tasks.map((t) => (
                   <div key={t.id} style={{ background: "rgba(0,0,0,0.3)", padding: "1rem", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -1024,7 +1026,7 @@ export function QrPortalClient({
                 Hôm nay bạn không có lịch họp nào.
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "1rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "1rem" }}>
                 {meetings.map((ev) => (
                   <div key={ev.id} style={{ background: "rgba(0,0,0,0.3)", padding: "1rem", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <div style={{ fontWeight: 700, color: "#fff", fontSize: "0.95rem" }}>{ev.title}</div>
@@ -1060,7 +1062,7 @@ export function QrPortalClient({
                 Chưa có kê khai hoạt động cộng đồng nào.
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "1rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "1rem" }}>
                 {pvcActivities.map((act) => (
                   <div key={act.id} style={{ background: "rgba(0,0,0,0.3)", padding: "1rem", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <div style={{ fontWeight: 700, color: "#fff" }}>{act.activityName}</div>
@@ -1094,7 +1096,7 @@ export function QrPortalClient({
                 Chưa có tài liệu wiki nào được khởi tạo.
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "1rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "1rem" }}>
                 {wikiDocs.map((doc) => (
                   <div key={doc.id} style={{ background: "rgba(0,0,0,0.3)", padding: "1rem", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <div style={{ fontWeight: 700, color: "#fff" }}>{doc.title}</div>

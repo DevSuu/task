@@ -95,7 +95,9 @@
 @media (max-width: 768px) {
   .container {
     flex-direction: column;
-    overflow-y: auto;
+    height: auto;
+    min-height: calc(100dvh - 130px);
+    overflow: visible;
   }
   .sidebar {
     width: 100%;
@@ -105,10 +107,22 @@
     box-sizing: border-box;
   }
   .main {
-    padding: 1rem;
+    padding: 0.85rem;
     box-sizing: border-box;
     width: 100%;
     overflow: visible;
+  }
+  .viewerWrapper {
+    padding: 1rem;
+  }
+  .docTitle {
+    font-size: 1.35rem;
+    overflow-wrap: anywhere;
+  }
+  .docMeta {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
   }
   .docItem {
     padding: 0.75rem;

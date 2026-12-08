@@ -714,7 +714,7 @@ export default function TaskDetailsModal({
   return (
     <div className={styles.overlay} onClick={onClose}>
       <div className={`${styles.modal} ${styles.largeModal}`} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.header} style={{ flexDirection: 'column', alignItems: 'stretch', gap: '1rem', paddingBottom: '1rem' }}>
+        <div className={styles.header} style={{ alignItems: 'center', gap: '0.75rem', paddingBottom: '0.9rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
             {isEditingTitle ? (
               <>
@@ -733,19 +733,19 @@ export default function TaskDetailsModal({
                   autoFocus
                   style={{ flex: 1, minWidth: 0, background: 'rgba(0,0,0,0.2)', border: '1px solid #f97316', color: 'white', padding: '0.35rem 0.55rem', borderRadius: '0.4rem', fontSize: '1.1rem', fontWeight: 600 }}
                 />
-                <button onClick={() => void handleSaveTitle()} style={{ background: 'none', border: 'none', color: '#22c55e', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 700 }}>Save</button>
-                <button onClick={() => { setIsEditingTitle(false); setTitleDraft(task.title); }} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.9rem' }}>Cancel</button>
+                <button onClick={() => void handleSaveTitle()} style={{ background: 'none', border: 'none', color: '#22c55e', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 700, minHeight: '32px' }}>Save</button>
+                <button onClick={() => { setIsEditingTitle(false); setTitleDraft(task.title); }} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.9rem', minHeight: '32px' }}>Cancel</button>
               </>
             ) : (
               <>
-                <h2 style={{ fontSize: '1.4rem', margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{task.title}</h2>
+                <h2 style={{ fontSize: '1.25rem', margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{task.title}</h2>
                 {canEditTitle && (
                   <button
                     type="button"
                     onClick={() => setIsEditingTitle(true)}
                     aria-label="Edit task title"
                     title="Edit task title"
-                    style={{ background: 'none', border: 'none', color: '#f97316', cursor: 'pointer', fontSize: '1rem', lineHeight: 1, padding: 0 }}
+                    style={{ background: 'none', border: 'none', color: '#f97316', cursor: 'pointer', fontSize: '1rem', lineHeight: 1, padding: '0.25rem', minHeight: '32px' }}
                   >
                     ✎
                   </button>
@@ -753,7 +753,19 @@ export default function TaskDetailsModal({
               </>
             )}
           </div>
-          
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className={styles.closeBtn}
+            style={{ minHeight: '36px', width: '36px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className={styles.detailsContent}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%' }}>
             {/* Top Row: Dropdown + Start Work */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
@@ -815,7 +827,7 @@ export default function TaskDetailsModal({
               <button 
                 onClick={handleToggleArchive}
                 style={{
-                  padding: '8px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem', width: '100%', marginTop: '0.5rem',
+                  padding: '8px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem', width: '100%', marginTop: '0.25rem',
                   background: task.isArchived ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)', 
                   color: task.isArchived ? '#10b981' : '#f59e0b', 
                   border: task.isArchived ? '1px solid #10b981' : '1px solid #f59e0b'
@@ -825,35 +837,32 @@ export default function TaskDetailsModal({
               </button>
             )}
           </div>
-        </div>
 
-        {/* QA Required Banner */}
-        {status === "Review" && canApprove && (
-          <div style={{ background: 'rgba(234, 179, 8, 0.1)', border: '1px solid rgba(234, 179, 8, 0.4)', borderRadius: '8px', padding: '1rem', margin: '0 1.5rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
-            <div style={{ color: '#fde047', fontWeight: 'bold', fontSize: '1.1rem', textAlign: 'center' }}>
-               {t.modal.taskDetails.qaApprovalRequired}
-               <div style={{ fontSize: '0.85rem', color: '#fef08a', marginTop: '0.2rem', fontWeight: 'normal' }}>
-                  {t.modal.taskDetails.qaApprovalDesc}
+          {/* QA Required Banner */}
+          {status === "Review" && canApprove && (
+            <div style={{ background: 'rgba(234, 179, 8, 0.1)', border: '1px solid rgba(234, 179, 8, 0.4)', borderRadius: '8px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'center' }}>
+              <div style={{ color: '#fde047', fontWeight: 'bold', fontSize: '1rem', textAlign: 'center' }}>
+                 {t.modal.taskDetails.qaApprovalRequired}
+                 <div style={{ fontSize: '0.82rem', color: '#fef08a', marginTop: '0.2rem', fontWeight: 'normal' }}>
+                    {t.modal.taskDetails.qaApprovalDesc}
+                 </div>
+              </div>
+               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', width: '100%', justifyContent: 'center' }}>
+                 <button 
+                   onClick={() => handleStatusChange("Done")}
+                   style={{ flex: '1 1 130px', maxWidth: '200px', background: '#10b981', color: 'white', padding: '0.75rem', borderRadius: '4px', border: 'none', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(16, 185, 129, 0.4)' }}
+                 >
+                   {t.modal.taskDetails.approveAndClose}
+                 </button>
+                 <button 
+                   onClick={() => handleStatusChange("In Progress")}
+                   style={{ flex: '1 1 130px', maxWidth: '200px', background: '#ef4444', color: 'white', padding: '0.75rem', borderRadius: '4px', border: 'none', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(239, 68, 68, 0.4)' }}
+                 >
+                   {t.modal.taskDetails.rejectNeedsWork}
+                 </button>
                </div>
             </div>
-             <div style={{ display: 'flex', gap: '1rem', width: '100%', justifyContent: 'center' }}>
-               <button 
-                 onClick={() => handleStatusChange("Done")}
-                 style={{ flex: 1, maxWidth: '200px', background: '#10b981', color: 'white', padding: '0.75rem', borderRadius: '4px', border: 'none', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(16, 185, 129, 0.4)' }}
-               >
-                 {t.modal.taskDetails.approveAndClose}
-               </button>
-               <button 
-                 onClick={() => handleStatusChange("In Progress")}
-                 style={{ flex: 1, maxWidth: '200px', background: '#ef4444', color: 'white', padding: '0.75rem', borderRadius: '4px', border: 'none', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(239, 68, 68, 0.4)' }}
-               >
-                 {t.modal.taskDetails.rejectNeedsWork}
-               </button>
-             </div>
-          </div>
-        )}
-
-        <div className={styles.detailsContent}>
+          )}
           <div className={styles.mainInfo}>
             <TaskDescriptionEditor
               description={task.description}
@@ -1184,8 +1193,8 @@ export default function TaskDetailsModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', width: '100%' }}>
                 {task.blockedBy && task.blockedBy.length > 0 ? (
                   task.blockedBy.map(blocker => (
-                    <div key={blocker.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(239, 68, 68, 0.1)', borderLeft: '3px solid #ef4444', padding: '0.3rem 0.5rem', borderRadius: '0.2rem', fontSize: '0.85rem' }}>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '120px' }} title={blocker.title}>
+                    <div key={blocker.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', background: 'rgba(239, 68, 68, 0.1)', borderLeft: '3px solid #ef4444', padding: '0.3rem 0.5rem', borderRadius: '0.2rem', fontSize: '0.85rem' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }} title={blocker.title}>
                          {blocker.title}
                       </span>
                       <button onClick={() => handleRemoveBlocker(blocker.id)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', cursor: 'pointer' }}>×</button>

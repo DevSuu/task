@@ -72,7 +72,7 @@ export function NotificationPreferences({ users, preferences }: { users: Profile
           {t.equipment.notifPrefTitle || "Notification Preferences"}
         </h2>
       </div>
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginTop: '1rem' }}>
+      <div className="eq-grid eq-grid-2" style={{ gap: '1rem', marginTop: '1rem' }}>
         <label className="eq-form-label">
           {t.equipment.notifPrefUser || "User"}
           <select value={selectedUserId} onChange={(event) => selectUser(event.target.value)} className="eq-select" style={{ marginTop: '0.375rem' }}>

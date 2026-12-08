@@ -98,16 +98,17 @@ export default function TrashPage() {
             <tbody>
               {tasks.map((task) => (
                 <tr key={task.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                  <td style={{ padding: "1rem", fontWeight: "500" }}>{task.title}</td>
-                  <td style={{ padding: "1rem", color: "#cbd5e1" }}>{task.creator?.name}</td>
-                  <td style={{ padding: "1rem", color: "#64748b" }}>{new Date(task.deletedAt).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')}</td>
-                  <td style={{ padding: "1rem", color: "#f59e0b" }}>{getRemainingTime(task.deletedAt)}</td>
-                  <td style={{ padding: "1rem", textAlign: "right" }}>
+                  <td data-label={t.trash.columnTitle} style={{ padding: "1rem", fontWeight: "500", overflowWrap: "anywhere" }}>{task.title}</td>
+                  <td data-label={t.trash.columnCreator} style={{ padding: "1rem", color: "#cbd5e1" }}>{task.creator?.name}</td>
+                  <td data-label={t.trash.columnDeletedAt} style={{ padding: "1rem", color: "#64748b" }}>{new Date(task.deletedAt).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')}</td>
+                  <td data-label={t.trash.columnTimeRemaining} style={{ padding: "1rem", color: "#f59e0b" }}>{getRemainingTime(task.deletedAt)}</td>
+                  <td data-label={t.trash.columnActions} style={{ padding: "1rem", textAlign: "right" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "flex-end" }}>
                     <button 
                       onClick={() => handleRestore(task.id)}
                       style={{ 
                         background: "rgba(34, 197, 94, 0.1)", color: "#22c55e", border: "none", 
-                        padding: "0.4rem 0.8rem", borderRadius: "6px", cursor: "pointer", marginRight: "0.5rem" 
+                        padding: "0.4rem 0.8rem", borderRadius: "6px", cursor: "pointer" 
                       }}
                     >
                       {t.trash.actionRestore}
@@ -121,6 +122,7 @@ export default function TrashPage() {
                     >
                       {t.trash.actionDelete}
                     </button>
+                    </div>
                   </td>
                 </tr>
               ))}

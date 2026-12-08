@@ -18,11 +18,14 @@ struct UTTSmartApp: App {
         WindowGroup {
             Group {
                 if auth.isAuthenticated {
-                    MainTabView()
+                    WebWorkspaceView(initialPath: "/dashboard")
                         .environmentObject(auth)
                         .task {
                             await auth.refreshSessionIfNeeded()
                         }
+                } else if auth.useWebLoginFlow {
+                    WebWorkspaceView(initialPath: "/login")
+                        .environmentObject(auth)
                 } else {
                     LoginView()
                         .environmentObject(auth)

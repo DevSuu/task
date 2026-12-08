@@ -104,6 +104,9 @@ export default function BoardPage() {
   
   // UI State
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [activeMobileStage, setActiveMobileStage] = useState<string>("Pending");
+  const kanbanBoardRef = useRef<HTMLDivElement | null>(null);
+  const assigneeDropdownRef = useRef<HTMLDivElement | null>(null);
   const deepLinkTaskId = searchParams.get("taskId");
   const loadedDeepLinkTaskId = useRef<string | null>(null);
   const dragSnapshotRef = useRef<Task[] | null>(null);
@@ -225,13 +228,52 @@ export default function BoardPage() {
   }, []);
 
   const autoScrollOptions = useMemo(() => ({
-    acceleration: 4,
+    acceleration: 8,
     interval: 16,
     threshold: {
-      x: 0.04,
+      x: 0.15,
       y: 0.1,
     },
   }), []);
+
+  useEffect(() => {
+    const handleOutsideAssignee = (event: MouseEvent) => {
+      if (assigneeDropdownRef.current && !assigneeDropdownRef.current.contains(event.target as Node)) {
+        setShowBoardAssigneeDrop(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideAssignee);
+    return () => document.removeEventListener("mousedown", handleOutsideAssignee);
+  }, []);
+
+  const scrollToMobileStage = useCallback((stageId: string) => {
+    setActiveMobileStage(stageId);
+    const container = kanbanBoardRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`[data-stage-col="${stageId}"]`);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    }
+  }, []);
+
+  const handleKanbanScroll = useCallback(() => {
+    const container = kanbanBoardRef.current;
+    if (!container) return;
+    const cols = Array.from(container.querySelectorAll<HTMLElement>("[data-stage-col]"));
+    if (cols.length === 0) return;
+    const center = container.scrollLeft + container.clientWidth / 2;
+    let closestId = cols[0].dataset.stageCol || "Pending";
+    let minDist = Infinity;
+    for (const col of cols) {
+      const colCenter = col.offsetLeft + col.offsetWidth / 2;
+      const dist = Math.abs(colCenter - center);
+      if (dist < minDist) {
+        minDist = dist;
+        closestId = col.dataset.stageCol || closestId;
+      }
+    }
+    setActiveMobileStage(closestId);
+  }, []);
 
   const handleCreateBoard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -594,6 +636,11 @@ export default function BoardPage() {
 
       {/* SIDEBAR FOR BOARDS */}
       {isSidebarOpen && (
+      <>
+      <div
+        className={styles.mobileSidebarBackdrop}
+        onClick={() => setIsSidebarOpen(false)}
+      />
       <div className={styles.sidebarWrapper}>
          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontSize: '1.25rem', color: 'white', margin: 0 }}>{t.board.sidebar.myBoards}</h2>
@@ -668,34 +715,37 @@ export default function BoardPage() {
            )}
          </div>
       </div>
+      </>
       )}
 
       <div className={styles.boardContainer} style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <header className={styles.boardHeader}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', width: '100%' }}>
              <button onClick={() => setIsSidebarOpen(true)} className={styles.actionButton}>
                {t.board.sidebar.boards}
              </button>
             <h1 className={styles.boardTitle}>{t.board.sidebar.teamBoard}</h1>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', flex: '1 1 280px', minWidth: 0 }}>
             <input 
               type="text" 
               placeholder={t.board.filters.searchPlaceholder} 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className={styles.filterInput}
+              style={{ flex: '1 1 160px', minWidth: 0 }}
             />
             <select 
               value={filterPriority} 
               onChange={(e) => setFilterPriority(e.target.value)}
               className={styles.filterInput}
+              style={{ flex: '1 1 115px', minWidth: 0 }}
             >
               <option value="">{t.board.filters.allPriorities}</option>
               <option value="High">{t.board.taskCard.priority.high}</option>
               <option value="Medium">{t.board.taskCard.priority.medium}</option>
               <option value="Low">{t.board.taskCard.priority.low}</option>
             </select>
-            <div style={{ position: 'relative' }}>
+            <div ref={assigneeDropdownRef} style={{ position: 'relative', flex: '1 1 130px', minWidth: 0 }}>
                <input 
                  type="text" 
                  placeholder={filterAssignee ? (filterAssignee === "unassigned" ? t.board.filters.unassigned : (users.find(u=>u.id===filterAssignee)?.name || "Filtered")) : t.board.filters.allAssignees}
@@ -705,13 +755,13 @@ export default function BoardPage() {
                     setBoardSearchAssignee(e.target.value);
                     if (e.target.value === "") setFilterAssignee("");
                  }}
-                 style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.4rem', borderRadius: '0.25rem', width: '150px' }}
+                 style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', padding: '0.4rem', borderRadius: '0.25rem', width: '100%', boxSizing: 'border-box' }}
                />
                {filterAssignee && (
-                  <button onClick={() => { setFilterAssignee(""); setBoardSearchAssignee(""); }} style={{ position: 'absolute', right: '5px', top: '5px', background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}>✖</button>
+                  <button onClick={() => { setFilterAssignee(""); setBoardSearchAssignee(""); }} style={{ position: 'absolute', right: '5px', top: '5px', background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', minHeight: 'auto' }}>✖</button>
                )}
                {showBoardAssigneeDrop && (
-                 <div style={{ position: 'absolute', top: '100%', left: 0, width: '200px', background: '#1e293b', border: '1px solid #334155', borderRadius: '4px', maxHeight: '250px', overflowY: 'auto', zIndex: 50, marginTop: '2px' }}>
+                 <div style={{ position: 'absolute', top: '100%', right: 0, width: '220px', maxWidth: 'calc(100vw - 1.5rem)', background: '#1e293b', border: '1px solid #334155', borderRadius: '4px', maxHeight: '250px', overflowY: 'auto', zIndex: 50, marginTop: '2px' }}>
                     <div onClick={() => { setFilterAssignee(""); setBoardSearchAssignee(""); setShowBoardAssigneeDrop(false); }} style={{ padding: '0.5rem', cursor: 'pointer', borderBottom: '1px solid #334155', color: '#94a3b8' }}>
                        {t.board.filters.resetAssignees}
                     </div>
@@ -737,7 +787,7 @@ export default function BoardPage() {
             value={quickAssignBoardId}
             onChange={(e) => setQuickAssignBoardId(e.target.value)}
             className={styles.filterInput}
-            style={{ minWidth: '220px' }}
+            style={{ flex: '1 1 180px', minWidth: 0 }}
           >
             <option value="">{t.modal.taskDetails.personalBoards}</option>
             {boards.map((board) => (
@@ -818,28 +868,60 @@ export default function BoardPage() {
             dragSnapshotRef.current = null;
           }}
         >
-          <div className={`${styles.kanbanBoard} ${activeTask ? styles.disableSnap : ""}`}>
+          {!showArchived && (
+            <div className={styles.mobileStageBar} role="tablist" aria-label="Task stages">
+              {[
+                { id: "Pending", label: t.board.columns.pending, count: tasksByStatus.Pending.length },
+                { id: "In Progress", label: t.board.columns.inProgress, count: tasksByStatus["In Progress"].length },
+                { id: "Review", label: t.board.columns.review, count: tasksByStatus.Review.length },
+                { id: "External Review", label: t.board.columns.externalReview, count: tasksByStatus["External Review"].length },
+                { id: "Done", label: t.board.columns.done, count: tasksByStatus.Done.length },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMobileStage === st.id}
+                  className={`${styles.mobileStageBtn} ${activeMobileStage === st.id ? styles.mobileStageBtnActive : ""}`}
+                  onClick={() => scrollToMobileStage(st.id)}
+                >
+                  <span>{st.label}</span>
+                  <span className={styles.mobileStageCount}>{st.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div
+            ref={kanbanBoardRef}
+            onScroll={handleKanbanScroll}
+            className={`${styles.kanbanBoard} ${activeTask ? styles.disableSnap : ""}`}
+          >
             {!showArchived && (
               <>
-                <DroppableColumn 
-                  key="Pending" id="Pending" title={t.board.columns.pending} 
-                  tasks={tasksByStatus.Pending} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
-                />
-                <DroppableColumn 
-                  key="In Progress" id="In Progress" title={t.board.columns.inProgress} 
-                  tasks={tasksByStatus["In Progress"]} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
-                />
+                <div data-stage-col="Pending" style={{ flex: 1, display: 'flex', minWidth: 0 }}>
+                  <DroppableColumn 
+                    key="Pending" id="Pending" title={t.board.columns.pending} 
+                    tasks={tasksByStatus.Pending} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
+                  />
+                </div>
+                <div data-stage-col="In Progress" style={{ flex: 1, display: 'flex', minWidth: 0 }}>
+                  <DroppableColumn 
+                    key="In Progress" id="In Progress" title={t.board.columns.inProgress} 
+                    tasks={tasksByStatus["In Progress"]} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
+                  />
+                </div>
                 
                 {/* STACKED REVIEW PIPELINE */}
                 <div className={styles.stackedPipeline}>
-                   <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+                   <div data-stage-col="Review" style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
                       <DroppableColumn 
                         key="Review" id="Review" title={t.board.columns.review} 
                         tasks={tasksByStatus.Review} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
                         style={{ height: '100%' }}
                       />
                    </div>
-                   <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+                   <div data-stage-col="External Review" style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
                       <DroppableColumn 
                         key="External Review" id="External Review" title={t.board.columns.externalReview} 
                         tasks={tasksByStatus["External Review"]} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
@@ -850,10 +932,12 @@ export default function BoardPage() {
               </>
             )}
 
-            <DroppableColumn 
-              key="Done" id="Done" title={showArchived ? t.board.columns.archivedVault : t.board.columns.done} 
-              tasks={tasksByStatus.Done} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
-            />
+            <div data-stage-col="Done" style={{ flex: 1, display: 'flex', minWidth: 0 }}>
+              <DroppableColumn 
+                key="Done" id="Done" title={showArchived ? t.board.columns.archivedVault : t.board.columns.done} 
+                tasks={tasksByStatus.Done} onTaskClick={setSelectedTask} onDeleteTask={handleDeleteTask}
+              />
+            </div>
             {quickAssignBoard && !showArchived && (
               <BoardAssignDropZone
                 boardId={quickAssignBoard.id}

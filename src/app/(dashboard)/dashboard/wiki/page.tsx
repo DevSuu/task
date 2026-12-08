@@ -135,10 +135,10 @@ export default function KnowledgeBase() {
                         </button>
                     )}
                  </div>
-                 <div style={{color: '#cbd5e1', lineHeight: '1.7', fontSize: '1.05rem'}} dangerouslySetInnerHTML={{ __html: sanitizeHtml(activeDoc.content) }} />
+                 <div style={{color: '#cbd5e1', lineHeight: '1.7', fontSize: '1.05rem', overflowWrap: 'anywhere', wordBreak: 'break-word'}} dangerouslySetInnerHTML={{ __html: sanitizeHtml(activeDoc.content) }} />
               </div>
           ) : (
-              <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', color: '#475569', fontSize: '1.5rem', fontWeight: 'bold' }}>
+              <div style={{ display: 'flex', height: '100%', minHeight: '200px', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '2rem 1rem', color: '#475569', fontSize: '1.15rem', fontWeight: 'bold' }}>
                   {t.wiki.selectDeployPrompt}
               </div>
           )}

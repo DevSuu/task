@@ -7,6 +7,18 @@ import { useLanguage } from "@/lib/i18n/LanguageContext";
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#f97316', '#3b82f6'];
 const STATUS_COLORS = { "Pending": "#64748b", "In Progress": "#eab308", "Review": "#f97316", "Done": "#10b981" };
 
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return isMobile;
+}
+
 function DxMatrixTable({ data, title, colorHex }: { data: any[], title: string, colorHex: string }) {
   const { t } = useLanguage();
   if (!data || data.length === 0) return null;
@@ -239,9 +251,9 @@ function Level3Tab({ data }: { data: any }) {
         <h3>{t.analytics.level3.workloadHeatmap}</h3>
         <div style={{ height: 250, marginTop: "1rem" }}>
           <ResponsiveContainer width="99%" height={250}>
-             <BarChart data={data.byAssignee} layout="vertical" margin={{ left: 40 }}>
+             <BarChart data={data.byAssignee} layout="vertical" margin={{ left: 8, right: 8 }}>
               <XAxis type="number" stroke="#94a3b8" />
-              <YAxis dataKey="name" type="category" stroke="#94a3b8" width={100} />
+              <YAxis dataKey="name" type="category" stroke="#94a3b8" width={88} tick={{ fontSize: 11 }} />
               <Tooltip cursor={{ fill: 'rgba(255,255,255,0.1)' }} contentStyle={{ background: '#1e293b', border: 'none', color: 'white' }} />
               <Bar dataKey="value" name={t.analytics.charts.assignedTasks} fill="#f97316" radius={[0, 4, 4, 0]} />
             </BarChart>
@@ -254,6 +266,7 @@ function Level3Tab({ data }: { data: any }) {
 
 function Level2Tab({ data }: { data: any }) {
   const { t } = useLanguage();
+  const isMobile = useIsMobile();
   if (!data) return null;
   return (
     <div className="main-layout-grid">
@@ -266,9 +279,9 @@ function Level2Tab({ data }: { data: any }) {
         <p style={{ color: "#94a3b8", fontSize: "0.85rem", marginBottom: "1rem" }}>{t.analytics.level2.slaComparisonDesc}</p>
         <div style={{ height: 350, marginTop: "1rem" }}>
           <ResponsiveContainer width="99%" height={350}>
-             <BarChart data={data.slaByTeam} layout="vertical" margin={{ left: 100 }}>
+             <BarChart data={data.slaByTeam} layout="vertical" margin={{ left: isMobile ? 0 : 100, right: 8 }}>
               <XAxis type="number" stroke="#94a3b8" />
-              <YAxis dataKey="name" type="category" stroke="#94a3b8" width={180} />
+              <YAxis dataKey="name" type="category" stroke="#94a3b8" width={isMobile ? 92 : 180} tick={{ fontSize: isMobile ? 10 : 12 }} />
               <Tooltip cursor={{ fill: 'rgba(255,255,255,0.1)' }} contentStyle={{ background: '#1e293b', border: 'none', color: 'white' }} />
               <Legend />
               <Bar dataKey="onTime" name={t.analytics.charts.onTimeDelivery} stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
@@ -305,13 +318,14 @@ function Level2Tab({ data }: { data: any }) {
 
 function Level1Tab({ data, fullData }: { data: any, fullData: any }) {
   const { t } = useLanguage();
+  const isMobile = useIsMobile();
   const [filterLevel, setFilterLevel] = useState<"global" | "level2" | "level3">("global");
   if (!data) return null;
   return (
     <div className="main-layout-grid">
-      <div style={{ gridColumn: "1 / -1", display: "flex", gap: "1rem", alignItems: "center", background: "rgba(0,0,0,0.3)", padding: "1rem", borderRadius: "8px" }}>
+      <div style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center", background: "rgba(0,0,0,0.3)", padding: "1rem", borderRadius: "8px" }}>
          <span style={{ color: "#fbbf24", fontWeight: "bold" }}>{t.analytics.level1.dxViewer}</span>
-         <select value={filterLevel} onChange={(e: any) => setFilterLevel(e.target.value)} style={{ padding: "0.5rem", borderRadius: "4px", background: "#1e293b", color: "white", border: "1px solid #334155" }}>
+         <select value={filterLevel} onChange={(e: any) => setFilterLevel(e.target.value)} style={{ flex: "1 1 180px", minWidth: 0, maxWidth: "100%", padding: "0.5rem", borderRadius: "4px", background: "#1e293b", color: "white", border: "1px solid #334155" }}>
             <option value="global">{t.analytics.level1.globalExecSummary}</option>
             <option value="level2">{t.analytics.level1.viewAllDivs}</option>
             <option value="level3">{t.analytics.level1.viewAllUnits}</option>
@@ -372,7 +386,7 @@ function Level1Tab({ data, fullData }: { data: any, fullData: any }) {
              </div>
           ) : (
              data.ghostTelemetry.map((g: any, i: number) => (
-               <div key={i} style={{ display: "flex", justifyContent: "space-between", background: "rgba(239,68,68,0.1)", padding: "1rem", borderRadius: "4px", border: "1px solid rgba(239,68,68,0.3)" }}>
+               <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between", background: "rgba(239,68,68,0.1)", padding: "1rem", borderRadius: "4px", border: "1px solid rgba(239,68,68,0.3)" }}>
                   <div>
                     <div style={{ fontWeight: "bold", color: "white" }}>{g.name}</div>
                     <div style={{ fontSize: "0.8rem", color: "#fca5a5" }}>{g.pendingTasksCount} {t.analytics.level1.pendingTasks}</div>
@@ -391,9 +405,9 @@ function Level1Tab({ data, fullData }: { data: any, fullData: any }) {
         <p style={{ color: "#94a3b8", fontSize: "0.85rem", marginBottom: "1rem" }}>{t.analytics.level1.slaFailureDivDesc}</p>
         <div style={{ height: 350, marginTop: "1rem" }}>
           <ResponsiveContainer width="99%" height={350}>
-             <BarChart data={data.slaByDivision} layout="vertical" margin={{ left: 100 }}>
+             <BarChart data={data.slaByDivision} layout="vertical" margin={{ left: isMobile ? 0 : 100, right: 8 }}>
               <XAxis type="number" stroke="#94a3b8" />
-              <YAxis dataKey="name" type="category" stroke="#94a3b8" width={180} />
+              <YAxis dataKey="name" type="category" stroke="#94a3b8" width={isMobile ? 92 : 180} tick={{ fontSize: isMobile ? 10 : 12 }} />
               <Tooltip cursor={{ fill: 'rgba(255,255,255,0.1)' }} contentStyle={{ background: '#1e293b', border: 'none', color: 'white' }} />
               <Legend />
               <Bar dataKey="onTime" name={t.analytics.charts.onTime} stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
@@ -517,8 +531,11 @@ export default function AnalyticsPage() {
               font-size: 0.75rem !important;
            }
            .responsive-grid {
-              grid-template-columns: 1fr;
+              grid-template-columns: repeat(2, 1fr);
               gap: 0.5rem;
+           }
+           .responsive-grid > div:last-child {
+              grid-column: 1 / -1;
            }
            .main-layout-grid {
               gap: 0.75rem;

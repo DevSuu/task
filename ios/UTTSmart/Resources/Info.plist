@@ -22,10 +22,22 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>mailto</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>UTT-Smart cần quyền Camera để quét mã QR trên thiết bị thí nghiệm và nhận/trả máy nhanh chóng.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>UTT-Smart cần quyền Thư viện ảnh để tải lên minh chứng PVCD, tệp đính kèm công việc và ảnh thiết bị.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

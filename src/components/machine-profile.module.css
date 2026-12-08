@@ -618,6 +618,30 @@
   transition: all 0.2s ease;
 }
 
+@media (max-width: 768px) {
+  .backGroup,
+  .topActions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .heroBanner {
+    padding: 1.25rem;
+  }
+
+  .heroMachineTitle {
+    font-size: 1.45rem;
+  }
+
+  .glassCard {
+    padding: 1.1rem;
+  }
+
+  .bookingTimeGroup {
+    align-items: flex-start;
+  }
+}
+
 .sosButton:hover {
   background: #f43f5e;
   transform: translateY(-1px);

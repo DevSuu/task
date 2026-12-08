@@ -783,7 +783,7 @@ export function MachinesCalendarClient({ data, defaultStartStr, defaultEndStr, c
             border: '1px solid rgba(255, 255, 255, 0.08)',
             backgroundColor: '#0a0f1d'
           }}>
-            <table style={{ width: '100%', minWidth: '960px', borderCollapse: 'collapse' }}>
+            <table className="dx-table" style={{ width: '100%', minWidth: '960px', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '1.5px solid rgba(255, 255, 255, 0.1)', backgroundColor: 'rgba(255, 255, 255, 0.03)' }}>
                   {/* Cột Khung giờ */}
@@ -1733,6 +1733,8 @@ export function MachinesCalendarClient({ data, defaultStartStr, defaultEndStr, c
             style={{
               width: '100%',
               maxWidth: '520px',
+              maxHeight: '90dvh',
+              overflowY: 'auto',
               backgroundColor: '#0f172a',
               border: '1px solid rgba(255, 255, 255, 0.12)',
               borderRadius: '0.75rem',

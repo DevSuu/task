@@ -495,8 +495,8 @@ export default function PvcUserAssignmentsManager({ onClose }: PvcUserAssignment
                       })}
                     </div>
 
-                    <div style={{ display: "flex", gap: "0.75rem", marginBottom: "0.5rem" }}>
-                      <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.5rem" }}>
+                      <div style={{ flex: "1 1 180px", minWidth: 0 }}>
                         <input
                           value={orgQueryApproval}
                           onChange={(e) => setOrgQueryApproval(e.target.value)}
@@ -504,7 +504,7 @@ export default function PvcUserAssignmentsManager({ onClose }: PvcUserAssignment
                           style={inputStyle}
                         />
                       </div>
-                      <div style={{ width: 220 }}>
+                      <div style={{ flex: "1 1 160px", minWidth: 0 }}>
                         <select
                           value={selectedSpecialty}
                           onChange={(e) => setSelectedSpecialty(e.target.value)}

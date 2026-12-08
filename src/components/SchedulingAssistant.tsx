@@ -420,8 +420,8 @@ export default function SchedulingAssistant({ onClose, onScheduled, defaultDate,
   const renderTimelineRow = useCallback((uId: string, uName: string, isGroupHeader: boolean = false, indent: boolean = false, requiredControl?: React.ReactNode) => {
       if (isGroupHeader) {
           return (
-             <div key={uId} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, auto) repeat(11, 60px)', background: '#1e293b', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                <div style={{ padding: '0.4rem', fontSize: '0.85rem', fontWeight: 'bold', color: '#d8b4fe', display: 'flex', alignItems: 'center' }}>
+             <div key={uId} style={{ display: 'grid', gridTemplateColumns: '130px repeat(11, 52px)', minWidth: '702px', background: '#1e293b', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <div style={{ position: 'sticky', left: 0, zIndex: 2, background: '#1e293b', padding: '0.4rem', fontSize: '0.85rem', fontWeight: 'bold', color: '#d8b4fe', display: 'flex', alignItems: 'center' }}>
                    {uName}
                 </div>
                 {hours.map(h => <div key={h} style={{ borderLeft: '1px solid rgba(255,255,255,0.02)' }} />)}
@@ -430,8 +430,8 @@ export default function SchedulingAssistant({ onClose, onScheduled, defaultDate,
       }
 
       return (
-          <div key={uId} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, auto) repeat(11, 60px)', background: 'rgba(0,0,0,0.2)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-             <div style={{ padding: indent ? '0.4rem 0.4rem 0.4rem 1.5rem' : '0.4rem', fontSize: '0.85rem', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', borderLeft: indent ? '2px solid #f97316' : 'none' }}>
+          <div key={uId} style={{ display: 'grid', gridTemplateColumns: '130px repeat(11, 52px)', minWidth: '702px', background: 'rgba(0,0,0,0.2)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+             <div style={{ position: 'sticky', left: 0, zIndex: 2, background: '#0f172a', padding: indent ? '0.4rem 0.4rem 0.4rem 1rem' : '0.4rem', fontSize: '0.82rem', whiteSpace: 'normal', overflowWrap: 'anywhere', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', borderLeft: indent ? '2px solid #f97316' : 'none' }}>
                 <span style={{ fontWeight: 'bold' }}>{uName}</span>
                 {requiredControl}
              </div>
@@ -477,8 +477,8 @@ export default function SchedulingAssistant({ onClose, onScheduled, defaultDate,
 
       return (
          <div className={styles.scrollableTimeline}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, auto) repeat(11, 60px)', background: '#0f172a', borderBottom: '1px solid #334155' }}>
-               <div style={{ padding: '0.5rem', color: '#94a3b8', fontSize: '0.75rem', fontWeight: 'bold' }}>{t.scheduler.targetName}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '130px repeat(11, 52px)', minWidth: '702px', background: '#0f172a', borderBottom: '1px solid #334155' }}>
+               <div style={{ position: 'sticky', left: 0, zIndex: 2, background: '#0f172a', padding: '0.5rem', color: '#94a3b8', fontSize: '0.75rem', fontWeight: 'bold' }}>{t.scheduler.targetName}</div>
                {hours.map(h => (
                   <div key={h} style={{ padding: '0.5rem', textAlign: 'center', fontSize: '0.75rem', color: '#94a3b8', borderLeft: '1px solid rgba(255,255,255,0.05)' }}>
                      {h}:00
@@ -542,11 +542,11 @@ export default function SchedulingAssistant({ onClose, onScheduled, defaultDate,
   return (
     <div className={styles.overlay} onClick={(e) => { if (e.target === e.currentTarget) handleAttemptClose(); }}>
       {showConfirmQuit && (
-          <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.8)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-             <div style={{ background: '#1e293b', border: '1px solid #ef4444', padding: '2rem', borderRadius: '8px', maxWidth: '400px', textAlign: 'center', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }}>
-                <h3 style={{ color: '#f87171', fontSize: '1.2rem', marginBottom: '1rem' }}>{t.scheduler.unsavedTitle}</h3>
-                <p style={{ color: '#cbd5e1', fontSize: '0.9rem', marginBottom: '2rem' }}>{t.scheduler.unsavedDesc}</p>
-                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+          <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.8)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '1rem', boxSizing: 'border-box' }}>
+             <div style={{ background: '#1e293b', border: '1px solid #ef4444', padding: '1.35rem', width: '100%', maxWidth: '400px', borderRadius: '10px', textAlign: 'center', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }}>
+                <h3 style={{ color: '#f87171', fontSize: '1.15rem', marginBottom: '0.75rem' }}>{t.scheduler.unsavedTitle}</h3>
+                <p style={{ color: '#cbd5e1', fontSize: '0.9rem', marginBottom: '1.5rem' }}>{t.scheduler.unsavedDesc}</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', justifyContent: 'center' }}>
                    <button type="button" onClick={() => setShowConfirmQuit(false)} style={{ padding: '0.5rem 1rem', background: '#334155', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>{t.scheduler.returnEditing}</button>
                    <button type="button" onClick={onClose} style={{ padding: '0.5rem 1rem', background: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>{t.scheduler.discardInv}</button>
                 </div>
@@ -743,14 +743,14 @@ export default function SchedulingAssistant({ onClose, onScheduled, defaultDate,
                    {(search || isFocused) && (
                       <div style={{ width: '100%', background: '#1e293b', border: '1px solid #f97316', borderRadius: '4px', zIndex: 50, maxHeight: '200px', overflowY: 'auto' }}>
                          {filteredOrgs.map(o => (
-                            <div key={`g-${o.id}`} onMouseDown={(e) => { e.preventDefault(); handleAddSearch(o, "group"); setIsFocused(false); }} style={{ padding: '0.5rem', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)', color: '#d8b4fe', fontWeight: 'bold' }}>
+                            <button type="button" key={`g-${o.id}`} onClick={() => { handleAddSearch(o, "group"); setIsFocused(false); }} style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', padding: '0.55rem 0.65rem', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)', color: '#d8b4fe', fontWeight: 'bold' }}>
                                 {o.name}
-                            </div>
+                            </button>
                          ))}
                          {filteredRoster.map(u => (
-                            <div key={`u-${u.id}`} onMouseDown={(e) => { e.preventDefault(); handleAddSearch(u, "user"); setIsFocused(false); }} style={{ padding: '0.5rem', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)', color: 'white' }}>
+                            <button type="button" key={`u-${u.id}`} onClick={() => { handleAddSearch(u, "user"); setIsFocused(false); }} style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', padding: '0.55rem 0.65rem', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)', color: 'white' }}>
                                {u.name} <span style={{ color: '#64748b', fontSize: '0.8rem' }}>{u.orgUnit?.name}</span>
-                            </div>
+                            </button>
                          ))}
                       </div>
                    )}

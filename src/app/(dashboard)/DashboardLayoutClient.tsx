@@ -104,6 +104,8 @@ export default function DashboardLayoutClient({
 
   const [isQrDomain, setIsQrDomain] = useState(false);
   const [isI4tHost, setIsI4tHost] = useState(false);
+  const [isEmbeddedMobile, setIsEmbeddedMobile] = useState(false);
+  const [isNativeIos, setIsNativeIos] = useState(false);
   const [equipAdminMenuOpen, setEquipAdminMenuOpen] = useState(false);
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -114,8 +116,22 @@ export default function DashboardLayoutClient({
       if (host.endsWith(".i4t.pro.vn") || host === "i4t.pro.vn") {
         setIsI4tHost(true);
       }
+      const inIframe = window.self !== window.top;
+      const hasSimParam = window.location.search.includes("mobileSim=1");
+      const nativeBridge = Boolean((window as unknown as { __UTT_NATIVE_IOS__?: boolean }).__UTT_NATIVE_IOS__);
+      setIsEmbeddedMobile(inIframe || hasSimParam || nativeBridge);
+      setIsNativeIos(nativeBridge);
     }
   }, []);
+
+  const handleOpenQuickQr = () => {
+    const win = window as unknown as { uttOpenNativeQr?: () => void };
+    if (typeof win.uttOpenNativeQr === "function") {
+      win.uttOpenNativeQr();
+      return;
+    }
+    window.location.href = "/hub";
+  };
 
   const isEquipOrQr = Boolean(pathname === "/hub" || isQrDomain);
   const effectiveRoleLower = String(impersonatedRole || profile?.role || session?.user?.role || "").toLowerCase();
@@ -435,6 +451,7 @@ export default function DashboardLayoutClient({
                     </button>
                     {equipAdminMenuOpen && (
                       <div
+                        className={styles.desktopOnlyEquipDropdown}
                         onMouseLeave={() => setEquipAdminMenuOpen(false)}
                         style={{
                           position: "absolute",
@@ -515,7 +532,7 @@ export default function DashboardLayoutClient({
                     style={{
                       background: language === 'en' ? '#f97316' : 'transparent',
                       color: language === 'en' ? 'white' : '#64748b',
-                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
+                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', minHeight: '28px', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
                     }}
                   >
                     EN
@@ -526,15 +543,42 @@ export default function DashboardLayoutClient({
                     style={{
                       background: language === 'vi' ? '#f97316' : 'transparent',
                       color: language === 'vi' ? 'white' : '#64748b',
-                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
+                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', minHeight: '28px', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
                     }}
                   >
                     VI
                   </button>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={handleOpenQuickQr}
+                  className={isNativeIos ? undefined : styles.mobileQrQuickBtn}
+                  title={language === "vi" ? "Quét mã QR Thiết bị" : "Scan Equipment QR"}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "4px",
+                    padding: "0.3rem 0.55rem",
+                    minHeight: "32px",
+                    borderRadius: "9px",
+                    background: "rgba(56, 189, 248, 0.14)",
+                    border: "1px solid rgba(56, 189, 248, 0.35)",
+                    color: "#38bdf8",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
+                >
+                  <QrCode size={14} />
+                </button>
+
+                {!isEmbeddedMobile && (
                 <Link
                   href="/mobile-preview"
+                  className="hide-on-mobile"
                   title={language === "vi" ? "Mở giả lập iOS trên PC" : "Open PC iOS Simulator"}
                   style={{
                     display: "inline-flex",
@@ -554,6 +598,7 @@ export default function DashboardLayoutClient({
                   <Smartphone size={14} />
                   <span>{language === "vi" ? "Giả lập iOS" : "iOS Sim"}</span>
                 </Link>
+                )}
 
                 <NotificationBell onSelectTask={handleSelectTaskFromNotification} />
 
@@ -665,7 +710,7 @@ export default function DashboardLayoutClient({
                     style={{
                       background: language === 'en' ? '#f97316' : 'transparent',
                       color: language === 'en' ? 'white' : '#64748b',
-                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
+                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', minHeight: '28px', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
                     }}
                   >
                     EN
@@ -676,15 +721,42 @@ export default function DashboardLayoutClient({
                     style={{
                       background: language === 'vi' ? '#f97316' : 'transparent',
                       color: language === 'vi' ? 'white' : '#64748b',
-                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
+                      border: 'none', borderRadius: '18px', padding: '0.2rem 0.6rem', minHeight: '28px', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s'
                     }}
                   >
                     VI
                   </button>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={handleOpenQuickQr}
+                  className={isNativeIos ? undefined : styles.mobileQrQuickBtn}
+                  title={language === "vi" ? "Quét mã QR Thiết bị" : "Scan Equipment QR"}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "4px",
+                    padding: "0.3rem 0.55rem",
+                    minHeight: "32px",
+                    borderRadius: "9px",
+                    background: "rgba(56, 189, 248, 0.14)",
+                    border: "1px solid rgba(56, 189, 248, 0.35)",
+                    color: "#38bdf8",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
+                >
+                  <QrCode size={14} />
+                </button>
+
+                {!isEmbeddedMobile && (
                 <Link
                   href="/mobile-preview"
+                  className="hide-on-mobile"
                   title={language === "vi" ? "Mở giả lập iOS trên PC" : "Open PC iOS Simulator"}
                   style={{
                     display: "inline-flex",
@@ -704,6 +776,7 @@ export default function DashboardLayoutClient({
                   <Smartphone size={14} />
                   <span>{language === "vi" ? "Giả lập iOS" : "iOS Sim"}</span>
                 </Link>
+                )}
 
                 <NotificationBell onSelectTask={handleSelectTaskFromNotification} />
                 
@@ -975,6 +1048,49 @@ export default function DashboardLayoutClient({
              setSelectedTask(updatedTask);
           }}
         />
+      )}
+
+      {/* Mobile-only Bottom Sheet for Equip Admin Menu */}
+      {equipAdminMenuOpen && (
+        <div
+          className={styles.mobileDrawerOverlay}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setEquipAdminMenuOpen(false);
+            }
+          }}
+        >
+          <div className={styles.mobileDrawer}>
+            <div className={styles.mobileDrawerHeader}>
+              <h3 className={styles.mobileDrawerTitle}>
+                <Settings style={{ width: "1rem", height: "1rem", color: "#fbbf24", marginRight: "0.4rem" }} />
+                {language === "vi" ? "Quản trị Thiết bị" : "Equipment Admin"}
+              </h3>
+              <button onClick={() => setEquipAdminMenuOpen(false)} className={styles.closeDrawerBtn}>
+                {language === "vi" ? "Đóng" : "Close"}
+              </button>
+            </div>
+            <div className={styles.mobileDrawerContent}>
+              {[
+                { href: "/admin/machines", label: language === "vi" ? "🏷️ Tài sản & Nhãn QR" : "🏷️ Assets & QR Labels" },
+                { href: "/admin/maintenance", label: language === "vi" ? "🛠️ Bảo trì Thiết bị" : "🛠️ Maintenance" },
+                { href: "/admin/consumables", label: language === "vi" ? "🧪 Vật tư Tiêu hao" : "🧪 Consumables" },
+                { href: "/admin/training", label: language === "vi" ? "🎓 Đào tạo Vận hành" : "🎓 Operator Training" },
+                { href: "/admin/users", label: language === "vi" ? "👥 Thành viên TB" : "👥 Equip Personnel" },
+                { href: "/admin/notifications", label: language === "vi" ? "🔔 Nhật ký Thông báo" : "🔔 Notification Logs" },
+              ].map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setEquipAdminMenuOpen(false)}
+                  className={`${styles.mobileDrawerItem} ${pathname === item.href ? styles.mobileDrawerItemActive : ""}`}
+                >
+                  <span className={styles.mobileDrawerItemLabel}>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Mobile-only Bottom Sheet Dropdown Overlay */}

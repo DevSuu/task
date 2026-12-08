@@ -50,6 +50,7 @@
 .attachmentItem {
   display: inline-block;
   flex: 1;
+  min-width: 0;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--eq-glass-border);
   padding: 0.5rem 0.75rem;

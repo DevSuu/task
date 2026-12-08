@@ -510,4 +510,24 @@
   .weekTaskStatus {
     font-size: 0.85rem;
   }
+
+  .dailyScroll {
+    max-height: 62dvh;
+  }
+
+  .filterToggleGroup {
+    margin-right: 0 !important;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .viewSwitchGroup {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+
+  .viewSwitchGroup button {
+    flex: 1;
+    text-align: center;
+  }
 }

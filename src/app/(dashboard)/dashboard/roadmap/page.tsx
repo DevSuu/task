@@ -7,6 +7,7 @@ export default function RoadmapPage() {
   const { t } = useLanguage();
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [expandedTaskKey, setExpandedTaskKey] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/roadmap")
@@ -24,14 +25,14 @@ export default function RoadmapPage() {
   if (loading) return <div style={{ padding: "2rem", color: "white" }}>{t.roadmap.loading}</div>;
 
   return (
-    <div style={{ padding: "2rem", color: "white", maxWidth: "1600px", margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
+    <div className="roadmapPageContainer" style={{ padding: "2rem", color: "white", maxWidth: "1600px", margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.5rem" }}>{t.roadmap.title}</h1>
       <p style={{ color: "#9ca3af", marginBottom: "2rem" }}>
         {t.roadmap.subtitle}
       </p>
 
-      <div style={{ background: "rgba(0,0,0,0.3)", borderRadius: "8px", overflowX: "auto", width: "100%", boxSizing: "border-box" }}>
-         <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+      <div style={{ background: "rgba(0,0,0,0.3)", borderRadius: "8px", overflowX: "auto", WebkitOverflowScrolling: "touch", width: "100%", boxSizing: "border-box" }}>
+         <table className="dx-table" style={{ width: "100%", minWidth: "640px", borderCollapse: "collapse", textAlign: "left" }}>
             <thead>
                <tr style={{ background: "#0f172a", borderBottom: "1px solid #334155" }}>
                   <th style={{ padding: "1rem", width: "250px" }}>{t.roadmap.personnel}</th>
@@ -90,18 +91,21 @@ export default function RoadmapPage() {
                               }
 
                               const hasStuck = task.stuckSubtasks && task.stuckSubtasks.length > 0;
+                              const pillKey = `${user.id}:${task.id}`;
+                              const isExpanded = expandedTaskKey === pillKey;
 
                               return (
+                                <div key={task.id} style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
                                 <div 
-                                  key={task.id} 
                                   title={tooltip}
+                                  onClick={() => setExpandedTaskKey(isExpanded ? null : pillKey)}
                                   style={{ 
                                     background: `rgba(0,0,0,0.4)`,
                                     padding: "0.4rem 0.6rem",
                                     borderRadius: "4px",
                                     borderLeft: `3px solid ${statusColor}`,
                                     fontSize: "0.8rem",
-                                    cursor: "help",
+                                    cursor: "pointer",
                                     display: "flex",
                                     alignItems: "center",
                                     gap: "0.5rem",
@@ -115,6 +119,12 @@ export default function RoadmapPage() {
                                    <span style={{ color: statusColor, fontWeight: "bold" }}>({Number(task.hours).toFixed(1)}h)</span>
                                    {isLate && <span style={{ color: "#ef4444", fontSize: "0.7rem", fontWeight: "bold" }} title="Task mẹ quá hạn">⚠️</span>}
                                    {hasStuck && <span style={{ color: "#ef4444", fontSize: "0.75rem", fontWeight: "bold" }} title="Nhiệm vụ con đang bị nghẽn!">🚨</span>}
+                                </div>
+                                {isExpanded && (
+                                  <pre style={{ margin: 0, whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "0.75rem", lineHeight: 1.45, color: "#cbd5e1", background: "#0f172a", border: "1px solid rgba(255,255,255,0.12)", borderRadius: "6px", padding: "0.5rem 0.65rem" }}>
+                                    {tooltip}
+                                  </pre>
+                                )}
                                 </div>
                               );
                             })}
@@ -135,6 +145,11 @@ export default function RoadmapPage() {
         @keyframes flash {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.6; box-shadow: 0 0 15px rgba(239, 68, 68, 0.5); }
+        }
+        @media (max-width: 768px) {
+          .roadmapPageContainer {
+            padding: 0.75rem !important;
+          }
         }
       `}} />
     </div>

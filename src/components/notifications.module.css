@@ -65,7 +65,7 @@
 @media (max-width: 768px) {
   .dropdown {
     position: fixed;
-    top: 64px;
+    top: calc(4.25rem + var(--safe-top, 0px));
     left: max(0.75rem, var(--safe-left, 0px));
     right: max(0.75rem, var(--safe-right, 0px));
     width: auto !important;
@@ -95,6 +95,7 @@
 .clearBtn {
   background: none;
   border: none;
+  min-height: auto;
   color: var(--eq-text-muted, #94a3b8);
   cursor: pointer;
   font-size: 0.8rem;
@@ -149,6 +150,7 @@
   position: relative;
   width: 40px;
   height: 22px;
+  min-height: 22px !important;
   border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   background: #334155;
@@ -219,6 +221,7 @@
   border-radius: 8px;
   width: 32px;
   height: 32px;
+  min-height: 32px;
   cursor: pointer;
   flex: 0 0 32px;
   display: inline-flex;

@@ -259,7 +259,7 @@ export function AdminMachineManager({ initialMachines, profiles, orgUnits }: { i
       </aside>
 
       <section className="eq-panel" style={{ padding: '1.5rem' }}>
-        <div className="eq-panel-title-bar" style={{ paddingBottom: '1rem', marginBottom: '1.5rem', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+        <div className="eq-panel-title-bar" style={{ paddingBottom: '1rem', marginBottom: '1.5rem', display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
           <div>
             <h2 className="eq-panel-title">{mode === "create" ? t.equipment.addMachineBtn || "Add Machine" : t.equipment.editMachineBtn || "Edit Machine"}</h2>
             <p className="eq-subtitle" style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>
@@ -303,7 +303,7 @@ export function AdminMachineManager({ initialMachines, profiles, orgUnits }: { i
 
         {mode === "edit" && selectedMachine && (
           <section className="eq-panel" style={{ marginTop: '1.5rem', marginBottom: '1.5rem', borderColor: 'rgba(245, 158, 11, 0.2)', backgroundColor: 'rgba(245, 158, 11, 0.05)' }}>
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <h3 className="eq-panel-title" style={{ color: '#fbbf24', fontSize: '1rem' }}>{t.equipment.advancedQrTitle || "Advanced QR Settings"}</h3>
                 <p className="eq-subtitle" style={{ color: '#fcd34d', opacity: 0.85, fontSize: '0.75rem', marginTop: '0.25rem' }}>
@@ -409,7 +409,7 @@ export function AdminMachineManager({ initialMachines, profiles, orgUnits }: { i
               </div>
             )}
           </div>
-          <label className="eq-form-label" style={{ gridColumn: 'span 2' }}>
+          <label className="eq-form-label" style={{ gridColumn: '1 / -1' }}>
             {t.equipment.owningUnitLevel || "Owning Unit (Level 2 or 3)"}
             <select
               value={form.ownerLevel3UnitId}
@@ -428,7 +428,7 @@ export function AdminMachineManager({ initialMachines, profiles, orgUnits }: { i
           </label>
 
           {/* Dynamic Approval Routing Info Box */}
-          <div className="eq-panel" style={{ gridColumn: 'span 2', borderColor: 'rgba(52, 211, 153, 0.2)', backgroundColor: 'rgba(52, 211, 153, 0.05)', padding: '1rem', marginTop: '0.5rem' }}>
+          <div className="eq-panel" style={{ gridColumn: '1 / -1', borderColor: 'rgba(52, 211, 153, 0.2)', backgroundColor: 'rgba(52, 211, 153, 0.05)', padding: '1rem', marginTop: '0.5rem' }}>
             <h4 style={{ color: '#34d399', fontWeight: 600, fontSize: '0.875rem' }}>{t.equipment.dynamicApprovalRoutingTitle || "Dynamic Approval Routing"}</h4>
             <p style={{ fontSize: '0.75rem', color: '#a7f3d0', marginTop: '0.25rem', lineHeight: '1.4' }}>
               {(t.equipment.dynamicApprovalRoutingDesc || "When a user submits a booking request, it will be automatically routed to the leader(s) of {unitName} for approval.")
@@ -512,7 +512,7 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
 function Textarea({ label, helper, value, onChange }: { label: string; helper: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="eq-form-label" style={{ display: 'block' }}>
-      <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
         <span>{label}</span>
         <span className="eq-form-hint" style={{ marginTop: 0 }}>{helper}</span>
       </span>

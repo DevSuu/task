@@ -290,7 +290,7 @@ export default function PvcCatalogManager({ onClose }: PvcCatalogManagerProps) {
             >
               Thêm định nghĩa mới
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1.2fr 2fr 0.8fr 1.2fr 1.2fr 1.5fr auto", gap: "0.75rem", alignItems: "center" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.75rem", alignItems: "center" }}>
               <input
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
@@ -431,8 +431,8 @@ export default function PvcCatalogManager({ onClose }: PvcCatalogManagerProps) {
               Danh mục đang trống.
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+              <table className="dx-table" style={{ width: "100%", minWidth: "900px", borderCollapse: "collapse", fontSize: "0.85rem" }}>
                 <thead>
                   <tr
                     style={{

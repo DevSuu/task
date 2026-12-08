@@ -12,6 +12,7 @@ final class AuthManager: ObservableObject {
     @Published var serverURL: String
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    @Published var useWebLoginFlow: Bool = false
 
     var isAuthenticated: Bool {
         guard let t = token, !t.isEmpty else { return false }
@@ -91,6 +92,7 @@ final class AuthManager: ObservableObject {
         token = nil
         currentUser = nil
         errorMessage = nil
+        useWebLoginFlow = false
         KeychainHelper.delete(account: Self.tokenAccount)
         DiskCache.clearAll()
     }
