@@ -1,6 +1,35 @@
 import SwiftUI
 import UIKit
 
+private struct AiTypingIndicatorBubble: View {
+    var body: some View {
+        HStack {
+            TimelineView(.animation) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 6) {
+                    ForEach(0..<3, id: \.self) { index in
+                        let phase = (t * 5.4) - (Double(index) * 0.65)
+                        let bounce = max(0.0, sin(phase))
+                        Circle()
+                            .fill(AppTheme.info.opacity(0.42 + 0.58 * bounce))
+                            .frame(width: 8, height: 8)
+                            .offset(y: -5.5 * bounce)
+                    }
+                }
+                .padding(.horizontal, 15)
+                .padding(.vertical, 13)
+                .background(AppTheme.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(AppTheme.border, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+            Spacer(minLength: 40)
+        }
+    }
+}
+
 private struct AiBubbleOrbGraphic: View, Equatable {
     let size: CGFloat
     let isLive: Bool
@@ -422,16 +451,8 @@ struct AiChatbotSheetView: View {
                         }
 
                         if isSending {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                    .tint(AppTheme.info)
-                                Text("Đang kiểm tra dữ liệu tài khoản...")
-                                    .font(.caption)
-                                    .foregroundColor(AppTheme.info)
-                            }
-                            .padding(12)
-                            .background(AppTheme.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            AiTypingIndicatorBubble()
+                                .id("ai-typing-indicator")
                         }
                     }
                     .padding(.horizontal, 14)
@@ -439,9 +460,18 @@ struct AiChatbotSheetView: View {
                     .frame(width: width, alignment: .leading)
                 }
                 .onChange(of: messages.count) { _ in
-                    if let last = messages.last {
-                        withAnimation {
+                    withAnimation {
+                        if isSending {
+                            proxy.scrollTo("ai-typing-indicator", anchor: .bottom)
+                        } else if let last = messages.last {
                             proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
+                }
+                .onChange(of: isSending) { sendingNow in
+                    if sendingNow {
+                        withAnimation {
+                            proxy.scrollTo("ai-typing-indicator", anchor: .bottom)
                         }
                     }
                 }

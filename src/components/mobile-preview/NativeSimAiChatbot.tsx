@@ -739,8 +739,12 @@ export function NativeSimAiChatbot({
                 ))}
 
                 {sending && (
-                  <div className={styles.aiMsgBubbleBot} style={{ padding: "10px 12px", borderRadius: 14, width: "fit-content" }}>
-                    <span style={{ fontSize: 12, color: "#7dd3fc" }}>Đang kiểm tra dữ liệu tài khoản...</span>
+                  <div className={`${styles.aiMsgRow} ${styles.aiMsgRowBot}`}>
+                    <div className={styles.aiTypingBubble} aria-label="AI đang soạn tin nhắn">
+                      <span className={styles.aiTypingDot} />
+                      <span className={styles.aiTypingDot} />
+                      <span className={styles.aiTypingDot} />
+                    </div>
                   </div>
                 )}
               </div>
