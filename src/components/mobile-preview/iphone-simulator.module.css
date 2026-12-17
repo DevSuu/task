@@ -682,7 +682,7 @@
 /* AI Chatbot Floating Bubble & Live Voice UI */
 .aiFloatingBubble {
   position: absolute;
-  bottom: 138px;
+  bottom: 142px;
   z-index: 16;
   width: 50px;
   height: 50px;
@@ -695,12 +695,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  transition: transform 0.15s ease;
+  cursor: grab;
+  user-select: none;
+  will-change: transform;
 }
 
 .aiFloatingBubble:active {
-  transform: scale(0.94);
+  cursor: grabbing;
 }
 
 .aiBubbleRight {

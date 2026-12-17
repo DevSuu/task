@@ -1,4 +1,69 @@
 import SwiftUI
+import UIKit
+
+private struct AiBubbleOrbGraphic: View, Equatable {
+    let size: CGFloat
+    let isLive: Bool
+    let isDragging: Bool
+
+    @State private var pulse = false
+
+    static func == (lhs: AiBubbleOrbGraphic, rhs: AiBubbleOrbGraphic) -> Bool {
+        lhs.size == rhs.size && lhs.isLive == rhs.isLive && lhs.isDragging == rhs.isDragging
+    }
+
+    var body: some View {
+        ZStack {
+            if isLive {
+                Circle()
+                    .stroke(AppTheme.info.opacity(pulse ? 0.16 : 0.68), lineWidth: 3)
+                    .frame(width: size + 14, height: size + 14)
+                    .scaleEffect(pulse ? 1.18 : 0.96)
+                    .onAppear { pulse = true }
+                    .onDisappear { pulse = false }
+                    .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: pulse)
+            }
+
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.055, green: 0.647, blue: 0.914),
+                                Color(red: 0.145, green: 0.388, blue: 0.922)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: size, height: size)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(isDragging ? 0.48 : 0.28), lineWidth: 1.5)
+                    )
+
+                VStack(spacing: 1) {
+                    Image(systemName: isLive ? "waveform.circle.fill" : "sparkles")
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("AI")
+                        .font(.system(size: 9, weight: .black))
+                        .foregroundColor(.white.opacity(0.95))
+                }
+            }
+            .compositingGroup()
+            .scaleEffect(isDragging ? 1.08 : 1.0)
+            .shadow(
+                color: AppTheme.info.opacity(isDragging ? 0.55 : 0.38),
+                radius: isDragging ? 14 : 9,
+                x: 0,
+                y: isDragging ? 8 : 5
+            )
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+    }
+}
 
 struct AiChatDisplayMessage: Identifiable {
     let id: String
@@ -16,10 +81,10 @@ struct FloatingAiBubbleOverlay: View {
 
     @StateObject private var speechEngine = SpeechConversationEngine()
     @State private var isSheetPresented = false
-    @State private var dockOnRight = true
-    @State private var dragOffset: CGSize = .zero
-    @State private var verticalFraction: CGFloat = 0.66
-    @State private var pulseActive = false
+    @AppStorage("utt_ai_bubble_dock_right") private var dockOnRight: Bool = true
+    @AppStorage("utt_ai_bubble_v_fraction") private var verticalFraction: Double = 0.66
+    @State private var dragTranslation: CGSize = .zero
+    @State private var isDragging: Bool = false
 
     @State private var llmConfigured = false
     @State private var configuredModel = "muse"
@@ -27,80 +92,82 @@ struct FloatingAiBubbleOverlay: View {
     @State private var isSending = false
     @State private var errorMessage: String? = nil
 
+    private static let canvasSpaceName = "AiBubbleCanvasSpace"
+
     var body: some View {
         GeometryReader { geo in
             let safeWidth = max(280, geo.size.width)
             let safeHeight = max(320, geo.size.height)
             let bubbleSize: CGFloat = 54
-            let xPos: CGFloat = dockOnRight ? (safeWidth - bubbleSize - 14) : 14
-            let yPos: CGFloat = min(max(76, verticalFraction * safeHeight), safeHeight - bubbleSize - 140)
+            let edgeMargin: CGFloat = 14
+            let minY: CGFloat = 68
+            let maxY: CGFloat = max(minY, safeHeight - bubbleSize - 136)
+            let baseX: CGFloat = dockOnRight ? (safeWidth - bubbleSize - edgeMargin) : edgeMargin
+            let baseY: CGFloat = min(max(minY, CGFloat(verticalFraction) * safeHeight), maxY)
 
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .allowsHitTesting(false)
 
-                Button {
-                    isSheetPresented = true
-                } label: {
-                    ZStack {
-                        if speechEngine.isLiveModeActive {
-                            Circle()
-                                .stroke(AppTheme.info.opacity(pulseActive ? 0.15 : 0.65), lineWidth: 3)
-                                .frame(width: bubbleSize + 14, height: bubbleSize + 14)
-                                .scaleEffect(pulseActive ? 1.18 : 0.96)
-                        }
-
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(red: 0.055, green: 0.647, blue: 0.914), Color(red: 0.145, green: 0.388, blue: 0.922)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: bubbleSize, height: bubbleSize)
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white.opacity(0.28), lineWidth: 1.5)
-                            )
-                            .shadow(color: AppTheme.info.opacity(0.42), radius: 10, x: 0, y: 6)
-
-                        VStack(spacing: 1) {
-                            Image(systemName: speechEngine.isLiveModeActive ? "waveform.circle.fill" : "sparkles")
-                                .font(.system(size: 19, weight: .bold))
-                                .foregroundColor(.white)
-                            Text("AI")
-                                .font(.system(size: 9, weight: .black))
-                                .foregroundColor(.white.opacity(0.95))
-                        }
-                    }
-                    .frame(width: bubbleSize, height: bubbleSize)
-                    .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .offset(x: xPos + dragOffset.width, y: yPos + dragOffset.height)
-                .gesture(
-                    DragGesture(minimumDistance: 6)
+                AiBubbleOrbGraphic(
+                    size: bubbleSize,
+                    isLive: speechEngine.isLiveModeActive,
+                    isDragging: isDragging
+                )
+                .equatable()
+                .offset(
+                    x: baseX + dragTranslation.width,
+                    y: baseY + dragTranslation.height
+                )
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.canvasSpaceName))
                         .onChanged { value in
-                            dragOffset = value.translation
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            let movedDistance = hypot(dx, dy)
+
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                if !isDragging && movedDistance > 5 {
+                                    isDragging = true
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                }
+                                if isDragging || movedDistance > 5 {
+                                    dragTranslation = value.translation
+                                }
+                            }
                         }
                         .onEnded { value in
-                            let centerFinalX = xPos + bubbleSize / 2 + value.translation.width
-                            let finalY = yPos + value.translation.height
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                dockOnRight = centerFinalX >= safeWidth / 2
-                                verticalFraction = min(max(0.15, finalY / safeHeight), 0.78)
-                                dragOffset = .zero
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            let movedDistance = hypot(dx, dy)
+
+                            if !isDragging && movedDistance <= 8 {
+                                dragTranslation = .zero
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                isSheetPresented = true
+                                return
+                            }
+
+                            // Project natural flick momentum like iOS AssistiveTouch / Chat Heads
+                            let projectedCenterX = baseX + bubbleSize / 2 + dx + (value.predictedEndTranslation.width - dx) * 0.42
+                            let projectedY = baseY + dy + (value.predictedEndTranslation.height - dy) * 0.28
+                            let targetY = min(max(minY, projectedY), maxY)
+
+                            withAnimation(.interpolatingSpring(stiffness: 330, damping: 27)) {
+                                dockOnRight = projectedCenterX >= safeWidth / 2
+                                verticalFraction = Double(targetY / safeHeight)
+                                dragTranslation = .zero
+                                isDragging = false
                             }
                         }
                 )
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .coordinateSpace(name: Self.canvasSpaceName)
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                pulseActive = true
-            }
             speechEngine.onFinalTranscript = { spokenQuestion in
                 await sendQuestion(spokenQuestion, mode: "speech")
             }

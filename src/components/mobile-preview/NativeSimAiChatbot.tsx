@@ -118,6 +118,8 @@ export function NativeSimAiChatbot({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [dockLeft, setDockLeft] = useState(false);
+  const [bubbleBottom, setBubbleBottom] = useState(142);
+  const [dragDelta, setDragDelta] = useState<{ x: number; y: number } | null>(null);
   const [mode, setMode] = useState<"text" | "speech">("text");
 
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
@@ -147,6 +149,15 @@ export function NativeSimAiChatbot({
   const transcriptBufferRef = useRef("");
   const submittingVoiceRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    scaleFactor: number;
+    parentWidth: number;
+    parentHeight: number;
+    moved: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (externalOpenSignal > 0) {
@@ -492,11 +503,73 @@ export function NativeSimAiChatbot({
       {!isOpen && (
         <button
           type="button"
-          title="Mở Trợ lý AI UTT-Smart"
+          title="Kéo để di chuyển • Chạm để mở Trợ lý AI"
           className={`${styles.aiFloatingBubble} ${dockLeft ? styles.aiBubbleLeft : styles.aiBubbleRight} ${
             voiceActive ? styles.aiBubblePulsing : ""
           }`}
-          onClick={() => setIsOpen(true)}
+          style={{
+            bottom: bubbleBottom,
+            transform: dragDelta
+              ? `translate3d(${dragDelta.x}px, ${dragDelta.y}px, 0) scale(1.06)`
+              : undefined,
+            transition: dragDelta
+              ? "none"
+              : "left 0.28s cubic-bezier(0.22, 1, 0.36, 1), right 0.28s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease",
+            touchAction: "none",
+          }}
+          onPointerDown={(e) => {
+            const btn = e.currentTarget;
+            const parent = btn.offsetParent as HTMLElement | null;
+            const parentRect = parent?.getBoundingClientRect();
+            const scaleFactor =
+              parent && parentRect && parent.offsetWidth > 0 ? parentRect.width / parent.offsetWidth : 1;
+            btn.setPointerCapture(e.pointerId);
+            dragSessionRef.current = {
+              pointerId: e.pointerId,
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              scaleFactor: scaleFactor || 1,
+              parentWidth: parent?.offsetWidth || 393,
+              parentHeight: parent?.offsetHeight || 780,
+              moved: false,
+            };
+          }}
+          onPointerMove={(e) => {
+            const sess = dragSessionRef.current;
+            if (!sess || sess.pointerId !== e.pointerId) return;
+            const dx = (e.clientX - sess.startClientX) / sess.scaleFactor;
+            const dy = (e.clientY - sess.startClientY) / sess.scaleFactor;
+            if (!sess.moved && Math.hypot(dx, dy) > 5) {
+              sess.moved = true;
+            }
+            if (sess.moved) {
+              setDragDelta({ x: dx, y: dy });
+            }
+          }}
+          onPointerUp={(e) => {
+            const sess = dragSessionRef.current;
+            if (!sess || sess.pointerId !== e.pointerId) return;
+            dragSessionRef.current = null;
+            const dx = (e.clientX - sess.startClientX) / sess.scaleFactor;
+            const dy = (e.clientY - sess.startClientY) / sess.scaleFactor;
+            setDragDelta(null);
+
+            if (!sess.moved && Math.hypot(dx, dy) <= 6) {
+              setIsOpen(true);
+              return;
+            }
+
+            const bubbleW = 50;
+            const startCenterX = dockLeft ? 14 + bubbleW / 2 : sess.parentWidth - 14 - bubbleW / 2;
+            const endCenterX = startCenterX + dx;
+            const nextBottom = Math.min(Math.max(82, bubbleBottom - dy), sess.parentHeight - 110);
+            setDockLeft(endCenterX < sess.parentWidth / 2);
+            setBubbleBottom(Math.round(nextBottom));
+          }}
+          onPointerCancel={() => {
+            dragSessionRef.current = null;
+            setDragDelta(null);
+          }}
         >
           <Bot size={22} strokeWidth={2.3} />
           <span className={styles.aiBubbleTag}>AI</span>
