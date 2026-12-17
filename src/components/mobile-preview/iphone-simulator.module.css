@@ -678,3 +678,146 @@
   font-weight: 700;
   font-size: 0.95em;
 }
+
+/* AI Chatbot Floating Bubble & Live Voice UI */
+.aiFloatingBubble {
+  position: absolute;
+  bottom: 138px;
+  z-index: 16;
+  width: 50px;
+  height: 50px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(14, 165, 233, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.aiFloatingBubble:active {
+  transform: scale(0.94);
+}
+
+.aiBubbleRight {
+  right: 14px;
+}
+
+.aiBubbleLeft {
+  left: 14px;
+}
+
+.aiBubbleTag {
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  margin-top: -2px;
+}
+
+.aiBubblePulsing {
+  animation: aiPulse 1.5s infinite;
+}
+
+@keyframes aiPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(56, 189, 248, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+}
+
+.aiReadOnlyBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.aiMsgRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aiMsgRowUser {
+  align-items: flex-end;
+}
+
+.aiMsgRowBot {
+  align-items: flex-start;
+}
+
+.aiMsgBubble {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+
+.aiMsgBubbleUser {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+}
+
+.aiMsgBubbleBot {
+  background: #161b2d;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border-bottom-left-radius: 4px;
+}
+
+.aiSpeakMiniBtn {
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.aiVoiceOrb {
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(145deg, #1e293b, #0f172a);
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease;
+}
+
+.aiVoiceOrbListening {
+  background: linear-gradient(145deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  animation: aiPulse 1.4s infinite;
+}
+
+.aiVoiceOrbSpeaking {
+  background: linear-gradient(145deg, #f97316, #ea580c);
+  color: #ffffff;
+  animation: aiPulse 1.4s infinite;
+}

@@ -50,6 +50,12 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      TZ: Asia/Ho_Chi_Minh
+      AI_CHAT_BASE_URL: ${AI_CHAT_BASE_URL:-http://host.docker.internal:20128/v1}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-muse}
+      AI_CHAT_API_KEY: ${AI_CHAT_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - db
     ports:

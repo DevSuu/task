@@ -17,6 +17,27 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
   const bearerHeader = req.headers.get("authorization") || "";
   const bearerToken = bearerHeader.startsWith("Bearer ") ? bearerHeader.slice(7).trim() : "";
 
+  // Native/mobile API clients authenticate with a Bearer JWT. When that token is missing,
+  // expired or invalid, answer with a JSON 401 instead of redirecting to the HTML /login page,
+  // so the iOS app can show "session expired" rather than a JSON decoding error.
+  if (bearerHeader.startsWith("Bearer ") && req.nextUrl.pathname.startsWith("/api/")) {
+    let bearerValid = false;
+    if (bearerToken && process.env.NEXTAUTH_SECRET) {
+      try {
+        const decoded = await decode({ token: bearerToken, secret: process.env.NEXTAUTH_SECRET });
+        bearerValid = Boolean(decoded);
+      } catch {
+        bearerValid = false;
+      }
+    }
+    if (!bearerValid) {
+      return NextResponse.json(
+        { error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
+        { status: 401 },
+      );
+    }
+  }
+
   const hasSecureToken = req.cookies.has("__Secure-next-auth.session-token");
   const cookieName = hasSecureToken ? "__Secure-next-auth.session-token" : "next-auth.session-token";
 

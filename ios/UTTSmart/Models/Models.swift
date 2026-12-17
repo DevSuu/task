@@ -962,3 +962,42 @@ struct UserPreferencesResponse: Codable {
 struct UpdateWeeklyPrefRequest: Encodable {
     let weeklyBriefingEnabled: Bool
 }
+
+// MARK: - AI Chatbot (Read-Only Text-to-Text & Speech-to-Speech)
+
+struct AiChatHistoryTurn: Codable, Hashable {
+    let role: String
+    let content: String
+}
+
+struct AiChatRequest: Encodable {
+    let message: String
+    let mode: String
+    let history: [AiChatHistoryTurn]
+}
+
+struct AiChatCard: Codable, Identifiable, Hashable {
+    let id: String
+    let kind: String
+    let title: String
+    let subtitle: String
+    let badge: String
+    let tone: String
+}
+
+struct AiChatResponse: Codable {
+    let replyId: String
+    let displayText: String
+    let spokenText: String
+    let cards: [AiChatCard]
+    let suggestions: [String]
+    let providerMode: String
+    let modelName: String
+    let generatedAt: String
+}
+
+struct AiVocabularyResponse: Codable {
+    let contextualStrings: [String]
+    let llmConfigured: Bool
+    let model: String
+}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import React, { useCallback, useEffect, useState } from "react";
 import { loadStoredSimAuth, saveStoredSimAuth, simRequest } from "./api";
 import styles from "./iphone-simulator.module.css";
+import { NativeSimAiChatbot } from "./NativeSimAiChatbot";
 import { NativeSimCalendarTab } from "./NativeSimCalendarTab";
 import { NativeSimEquipmentTab, NativeSimQrTab } from "./NativeSimEquipAndQrTab";
 import { NativeSimTasksTab } from "./NativeSimTasksTab";
@@ -25,6 +26,7 @@ export function IphoneSimulatorWorkbench() {
   const [activeTab, setActiveTab] = useState<SimTabKey>("tasks");
   const [workspaceModule, setWorkspaceModule] = useState<SimWorkspaceModule>("menu");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [aiOpenSignal, setAiOpenSignal] = useState(0);
 
   // Device Controls
   const [preset, setPreset] = useState<DevicePreset>("15pro");
@@ -277,6 +279,13 @@ export function IphoneSimulatorWorkbench() {
                         {unreadCount > 0 && <span className={styles.tabBadge}>{unreadCount}</span>}
                       </button>
                     </div>
+
+                    <NativeSimAiChatbot
+                      token={token}
+                      currentUser={user}
+                      onTrace={pushTrace}
+                      externalOpenSignal={aiOpenSignal}
+                    />
                   </>
                 )}
               </div>
@@ -325,6 +334,13 @@ export function IphoneSimulatorWorkbench() {
         <div className={styles.sideSection}>
           <strong style={{ fontSize: 13, color: "#f97316" }}>Nhảy nhanh tới màn hình Native</strong>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <button
+              type="button"
+              className={`${styles.iconBtn} ${styles.iconBtnPrimary}`}
+              onClick={() => setAiOpenSignal((v) => v + 1)}
+            >
+              🤖 Mở Trợ lý AI (Chat / Mic)
+            </button>
             <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("tasks")}>Công việc</button>
             <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("calendar")}>Lịch & Phòng</button>
             <button type="button" className={styles.iconBtn} onClick={() => setActiveTab("qr")}>Quét QR</button>

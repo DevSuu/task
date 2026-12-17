@@ -36,8 +36,12 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>UTT-Smart cần quyền Camera để quét mã QR trên thiết bị thí nghiệm và nhận/trả máy nhanh chóng.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>UTT-Smart cần quyền Micro để bạn đàm thoại trực tiếp bằng giọng nói với Trợ lý AI khi không rảnh tay.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>UTT-Smart cần quyền Thư viện ảnh để tải lên minh chứng PVCD, tệp đính kèm công việc và ảnh thiết bị.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>UTT-Smart sử dụng nhận diện giọng nói tiếng Việt để chuyển câu hỏi của bạn cho Trợ lý AI xử lý.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

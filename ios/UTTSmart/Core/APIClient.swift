@@ -47,14 +47,16 @@ final class APIClient {
         _ path: String,
         method: String = "GET",
         baseURL: String,
-        token: String?
+        token: String?,
+        timeout: TimeInterval? = nil
     ) async throws -> T {
         try await performRequest(
             path,
             method: method,
             bodyData: nil,
             baseURL: baseURL,
-            token: token
+            token: token,
+            timeout: timeout
         )
     }
 
@@ -63,7 +65,8 @@ final class APIClient {
         method: String = "POST",
         body: B,
         baseURL: String,
-        token: String?
+        token: String?,
+        timeout: TimeInterval? = nil
     ) async throws -> T {
         let encoded = try JSONEncoder().encode(body)
         return try await performRequest(
@@ -71,7 +74,8 @@ final class APIClient {
             method: method,
             bodyData: encoded,
             baseURL: baseURL,
-            token: token
+            token: token,
+            timeout: timeout
         )
     }
 
@@ -146,7 +150,8 @@ final class APIClient {
         bodyData: Data?,
         contentType: String = "application/json",
         baseURL: String,
-        token: String?
+        token: String?,
+        timeout: TimeInterval? = nil
     ) async throws -> T {
         let cleanBase = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
         let cleanPath = path.hasPrefix("/") ? path : "/\(path)"
@@ -155,6 +160,9 @@ final class APIClient {
         }
 
         var req = URLRequest(url: url)
+        if let timeout = timeout {
+            req.timeoutInterval = timeout
+        }
         req.httpMethod = method
         req.httpShouldHandleCookies = false
         req.setValue("application/json", forHTTPHeaderField: "Accept")

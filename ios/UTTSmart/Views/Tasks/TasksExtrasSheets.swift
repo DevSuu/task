@@ -207,7 +207,7 @@ struct AiIngestSheet: View {
                     Text(err).font(.caption).foregroundColor(AppTheme.danger)
                 }
             }
-            .navigationTitle("AI Auto-Log Nhanh")
+            .navigationTitle("Tạo việc nhanh")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

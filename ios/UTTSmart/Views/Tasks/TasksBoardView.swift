@@ -122,7 +122,7 @@ struct TasksBoardView: View {
 
                         Menu {
                             Button { showAiSheet = true } label: {
-                                Label("AI Auto-Log (Tạo nhanh)", systemImage: "sparkles")
+                                Label("Tạo việc nhanh từ câu mô tả", systemImage: "text.badge.plus")
                             }
                             Button { showFocusSheet = true } label: {
                                 Label("Chế độ Tập trung (Focus)", systemImage: "scope")

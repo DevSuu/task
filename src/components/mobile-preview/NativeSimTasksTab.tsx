@@ -1216,7 +1216,7 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
                 {sheet === "tools" && "Tiện ích Công việc"}
                 {sheet === "create" && "Tạo công việc mới"}
                 {sheet === "boards" && "Chọn & Quản lý Dự án"}
-                {sheet === "ai" && "AI Giao việc từ văn bản"}
+                {sheet === "ai" && "Tạo việc nhanh từ câu mô tả"}
                 {sheet === "focus" && "Chế độ Tập trung"}
                 {sheet === "trash" && "Thùng rác (24h)"}
               </strong>
@@ -1227,7 +1227,7 @@ export function NativeSimTasksTab({ token, currentUser, onTrace }: Props) {
               <div className={styles.toolsGrid}>
                 <button type="button" className={styles.toolTile} onClick={() => setSheet("ai")}>
                   <Sparkles size={20} color="#c084fc" />
-                  <strong style={{ fontSize: 13 }}>AI Auto-Log</strong>
+                  <strong style={{ fontSize: 13 }}>Tạo việc nhanh</strong>
                   <span style={{ fontSize: 11, color: "#94a3b8" }}>Tạo việc từ ghi chú</span>
                 </button>
                 <button type="button" className={styles.toolTile} onClick={() => setSheet("focus")}>
