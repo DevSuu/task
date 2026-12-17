@@ -49,5 +49,16 @@ describe("ai-chat vietnam-date-parser & STT normalizer", () => {
     expect(morningToday.dateStr).toBe("2026-12-09");
     expect(formatViTimeHHMM(morningToday.startsAt)).toBe("08:00");
     expect(formatViTimeHHMM(morningToday.endsAt)).toBe("11:30");
+
+    // Regression: "của tôi" / "tôi đã" must NOT be misparsed as "buổi tối (18:00-21:00)"
+    const myScheduleToday = extractVietnamTimeWindow("Lịch họp hôm nay của tôi có gì?", now);
+    expect(myScheduleToday.hasExplicitTime).toBe(false);
+    expect(formatViTimeHHMM(myScheduleToday.startsAt)).toBe("07:30");
+    expect(formatViTimeHHMM(myScheduleToday.endsAt)).toBe("17:30");
+
+    const realEvening = extractVietnamTimeWindow("Tối mai có phòng họp nào trống?", now);
+    expect(realEvening.hasExplicitTime).toBe(true);
+    expect(formatViTimeHHMM(realEvening.startsAt)).toBe("18:00");
+    expect(formatViTimeHHMM(realEvening.endsAt)).toBe("21:00");
   });
 });

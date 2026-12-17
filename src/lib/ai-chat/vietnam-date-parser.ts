@@ -250,12 +250,34 @@ export function extractVietnamTimeWindow(message: string, now = new Date()): Vie
     }
   }
 
-  // 2. Period hint
+  // 2. Period hint — check accented Vietnamese words carefully so "của tôi" / "tới" never collide with "tối",
+  // and "chuyển sang" never collides with "sáng".
+  const lowerAccented = message.toLowerCase();
+  const hasAccentedWord = (pattern: string) =>
+    new RegExp(`(?:^|[\\s,.;:!?()\\-])(${pattern})(?:$|[\\s,.;:!?()\\-])`, "i").test(lowerAccented);
+
   let periodHint: "sang" | "trua" | "chieu" | "toi" | undefined;
-  if (/\bsang\b/.test(norm)) periodHint = "sang";
-  else if (/\btrua\b/.test(norm)) periodHint = "trua";
-  else if (/\bchieu\b/.test(norm)) periodHint = "chieu";
-  else if (/\btoi\b/.test(norm)) periodHint = "toi";
+  if (
+    hasAccentedWord("sáng|buổi sáng") ||
+    /\b(buoi sang|sang nay|sang mai|sang kia|sang mot|sang thu|sang chu nhat|\d{1,2}\s*(?:h|gio)\s*sang)\b/.test(norm)
+  ) {
+    periodHint = "sang";
+  } else if (
+    hasAccentedWord("trưa|buổi trưa") ||
+    /\b(buoi trua|trua nay|trua mai|trua thu|\d{1,2}\s*(?:h|gio)\s*trua)\b/.test(norm)
+  ) {
+    periodHint = "trua";
+  } else if (
+    hasAccentedWord("chiều|buổi chiều") ||
+    /\b(buoi chieu|chieu nay|chieu mai|chieu kia|chieu mot|chieu thu|chieu chu nhat|\d{1,2}\s*(?:h|gio)\s*chieu)\b/.test(norm)
+  ) {
+    periodHint = "chieu";
+  } else if (
+    hasAccentedWord("tối|buổi tối") ||
+    /\b(buoi toi|toi nay|toi mai|toi kia|toi thu|toi chu nhat|\d{1,2}\s*(?:h|gio)\s*toi)\b/.test(norm)
+  ) {
+    periodHint = "toi";
+  }
 
   // 3. Explicit time range parsing: "tu 14h30 den 16h", "14:00 - 16:00", "2h den 4h chieu", "luc 9h"
   const rangeRegex =

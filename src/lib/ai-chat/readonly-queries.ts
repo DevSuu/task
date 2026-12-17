@@ -1,9 +1,22 @@
 import { getEffectiveRole, getManagedOrgUnitIds, getMentionableOrgUnitIds, isCurrentAdmin } from "@/lib/authz";
 import { machineStatusSummary } from "@/lib/machine-status";
 import { prisma } from "@/lib/prisma";
-import { getDashboardData } from "@/lib/repository";
-import { findConflicts, hasValidTraining, type Interval } from "@/lib/scheduling";
+import { findConflicts, generatePostBookingBuffer, hasValidTraining, type Interval } from "@/lib/scheduling";
+import { readAppData } from "@/lib/store";
+import type { BookingBuffer } from "@/lib/types";
 import { formatViDateShort, formatViTimeHHMM, fuzzyMatchScore, stripDiacritics } from "./vietnam-date-parser";
+
+async function loadLabDataReadOnly() {
+  const data = await readAppData();
+  const buffers = data.bookings
+    .filter((booking) => booking.status !== "canceled")
+    .map((booking) => {
+      const machine = data.machines.find((candidate) => candidate.id === booking.machineId);
+      return machine ? generatePostBookingBuffer(booking, machine) : undefined;
+    })
+    .filter((buffer): buffer is BookingBuffer => Boolean(buffer));
+  return { ...data, buffers };
+}
 
 export interface ReadOnlyTaskItem {
   id: string;
@@ -178,7 +191,7 @@ function computeFreeSlotsForDay(
 export async function getVocabularyForUser(userId: string): Promise<string[]> {
   const [rooms, dash, currentUser, mentionableOrgIds] = await Promise.all([
     prisma.room.findMany({ select: { name: true }, orderBy: { name: "asc" }, take: 40 }),
-    getDashboardData(),
+    loadLabDataReadOnly(),
     prisma.user.findUnique({ where: { id: userId }, select: { orgUnitId: true } }),
     getMentionableOrgUnitIds(userId),
   ]);
@@ -465,7 +478,7 @@ export async function getAvailableEquipmentBriefing(params: {
   now?: Date;
 }): Promise<EquipmentBriefing> {
   const now = params.now ?? new Date();
-  const dash = await getDashboardData();
+  const dash = await loadLabDataReadOnly();
   const dayStartMs = new Date(`${params.dateStr}T00:00:00+07:00`).getTime();
   const dayEndMs = new Date(`${params.dateStr}T23:59:59+07:00`).getTime();
 
@@ -546,15 +559,30 @@ export async function getAvailableEquipmentBriefing(params: {
   };
 }
 
+export interface AccountQueryOptions {
+  includeEvents?: boolean;
+  includeBookings?: boolean;
+  includeNotifications?: boolean;
+  includePvcd?: boolean;
+}
+
 export async function getPersonalScheduleAndAccountSummary(
   userId: string,
   targetStartsAt: Date,
-  now = new Date()
+  now = new Date(),
+  options: AccountQueryOptions = {}
 ): Promise<ScheduleAndAccountBriefing> {
-  const userRecord = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { orgUnitId: true },
-  });
+  const wantEvents = options.includeEvents ?? true;
+  const wantBookings = options.includeBookings ?? true;
+  const wantNotifications = options.includeNotifications ?? true;
+  const wantPvcd = options.includePvcd ?? true;
+
+  const userRecord = wantEvents
+    ? await prisma.user.findUnique({
+        where: { id: userId },
+        select: { orgUnitId: true },
+      })
+    : null;
 
   const horizonStart = new Date(Math.min(now.getTime(), targetStartsAt.getTime()) - 60 * 60_000);
   const horizonEnd = new Date(Math.max(now.getTime(), targetStartsAt.getTime()) + 7 * 24 * 3_600_000);
@@ -568,38 +596,46 @@ export async function getPersonalScheduleAndAccountSummary(
   }
 
   const [events, dash, unreadCount, unreadItems, pvcApprovedAgg, pvcPendingCount] = await Promise.all([
-    prisma.event.findMany({
-      where: {
-        OR: eventScope,
-        endTime: { gt: horizonStart },
-        startTime: { lt: horizonEnd },
-      },
-      orderBy: { startTime: "asc" },
-      take: 25,
-      include: {
-        room: { select: { name: true } },
-        organizer: { select: { name: true } },
-      },
-    }),
-    getDashboardData(),
-    prisma.notification.count({ where: { userId, isRead: false } }),
-    prisma.notification.findMany({
-      where: { userId, isRead: false },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
-    prisma.pvcActivity.aggregate({
-      where: { submittedById: userId, status: "approved" },
-      _sum: { creditHours: true },
-      _count: { id: true },
-    }),
-    prisma.pvcActivity.count({
-      where: { submittedById: userId, status: "pending" },
-    }),
+    wantEvents
+      ? prisma.event.findMany({
+          where: {
+            OR: eventScope,
+            endTime: { gt: horizonStart },
+            startTime: { lt: horizonEnd },
+          },
+          orderBy: { startTime: "asc" },
+          take: 20,
+          include: {
+            room: { select: { name: true } },
+            organizer: { select: { name: true } },
+          },
+        })
+      : Promise.resolve([]),
+    wantBookings ? loadLabDataReadOnly() : Promise.resolve(null),
+    wantNotifications ? prisma.notification.count({ where: { userId, isRead: false } }) : Promise.resolve(0),
+    wantNotifications
+      ? prisma.notification.findMany({
+          where: { userId, isRead: false },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+        })
+      : Promise.resolve([]),
+    wantPvcd
+      ? prisma.pvcActivity.aggregate({
+          where: { submittedById: userId, status: "approved" },
+          _sum: { creditHours: true },
+          _count: { id: true },
+        })
+      : Promise.resolve({ _sum: { creditHours: 0 }, _count: { id: 0 } }),
+    wantPvcd
+      ? prisma.pvcActivity.count({
+          where: { submittedById: userId, status: "pending" },
+        })
+      : Promise.resolve(0),
   ]);
 
-  const machineMap = new Map(dash.machines.map((m) => [m.id, m]));
-  const upcomingBookings = dash.bookings
+  const machineMap = new Map((dash?.machines || []).map((m) => [m.id, m]));
+  const upcomingBookings = (dash?.bookings || [])
     .filter(
       (b) =>
         b.userId === userId &&

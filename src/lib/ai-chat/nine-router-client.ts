@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Profile } from "@/lib/types";
-import { detectMutationIntent, enforceReadOnlyAnswer, parseLlmAnswer } from "./answer-guard";
-import { buildCompactContextSnapshot, fitSnapshotToBudget } from "./context-snapshot";
-import { buildMutationReminder, buildSystemPrompt } from "./prompt";
+import { READ_ONLY_NOTICE, detectMutationIntent, enforceReadOnlyAnswer, parseLlmAnswer } from "./answer-guard";
+import { buildCompactContextSnapshot, fitSnapshotToBudget, translateTaskStatusVi } from "./context-snapshot";
 import {
   callChatCompletion,
   checkLlmReachable,
@@ -11,6 +10,8 @@ import {
   resolveAiConfig,
   type LlmChatMessage,
 } from "./llm-client";
+import { detectIntents, type DetectedIntents } from "./intent-router";
+import { buildMutationReminder, buildSystemPrompt } from "./prompt";
 import {
   getAvailableEquipmentBriefing,
   getFreeRoomsBriefing,
@@ -26,108 +27,51 @@ import {
   extractVietnamTimeWindow,
   formatViDateShort,
   formatViTimeHHMM,
-  normalizeViText,
   sanitizeForSpeech,
 } from "./vietnam-date-parser";
 
 export { resolveAiConfig } from "./llm-client";
-
 export { buildSystemPrompt } from "./prompt";
-
-interface DetectedIntents {
-  tasks: boolean;
-  rooms: boolean;
-  equipment: boolean;
-  schedule: boolean;
-}
-
-function detectIntents(message: string, history: AiChatHistoryTurn[]): DetectedIntents {
-  const norm = normalizeViText(message);
-  const recentContext = normalizeViText(
-    history
-      .slice(-2)
-      .map((h) => h.content)
-      .join(" ")
-  );
-
-  const askTasks =
-    /\b(cong viec|viec|task|nhiem vu|han|den han|qua han|tre|blocker|bi chan|hoan thanh|kpi|duyet|tong hop|ai lam|ai phu trach|phan cong)\b/.test(
-      norm
-    );
-  const askRooms = /\b(phong hop|phong|cho ngoi|nguoi|suc chua|hoi truong|p\d{2,4})\b/.test(norm);
-  const askEquipment =
-    /\b(thiet bi|may|thi nghiem|lab|phong lab|bao tri|tap huan|chung chi|dung cu|thiet bi trong|may trong)\b/.test(
-      norm
-    );
-  const askSchedule =
-    /\b(lich|cuoc hop|hop|lich dat|hom nay co gi|ngay mai co gi|thong bao|pvcd|gio chuan|tinh hinh|tong quan|xin chao|chao)\b/.test(
-      norm
-    );
-
-  // Follow-up pronouns ("còn ngày mai thì sao?", "vậy khung giờ nào?") inherit recent domain
-  const isShortFollowUp = norm.split(" ").length <= 10 && !askTasks && !askRooms && !askEquipment;
-  const inheritRooms = isShortFollowUp && /\b(phong hop|phong|hoi truong)\b/.test(recentContext);
-  const inheritEquip = isShortFollowUp && /\b(thiet bi|may|thi nghiem)\b/.test(recentContext);
-  const inheritTasks = isShortFollowUp && /\b(cong viec|den han|qua han)\b/.test(recentContext);
-
-  const anyMatched = askTasks || askRooms || askEquipment || askSchedule || inheritRooms || inheritEquip || inheritTasks;
-
-  return {
-    tasks: askTasks || inheritTasks || !anyMatched || /\b(tong hop|tinh hinh|hom nay)\b/.test(norm),
-    rooms: askRooms || inheritRooms,
-    equipment: askEquipment || inheritEquip,
-    schedule: askSchedule || !anyMatched || /\b(tong hop|tinh hinh|hom nay)\b/.test(norm),
-  };
-}
+export { detectIntents, type DetectedIntents } from "./intent-router";
 
 function buildCardsAndSuggestions(params: {
   intents: DetectedIntents;
+  targetDateShort: string;
   tasks: TasksBriefing | null;
   rooms: RoomsBriefing | null;
   equipment: EquipmentBriefing | null;
   account: ScheduleAndAccountBriefing | null;
 }): { cards: AiChatCard[]; suggestions: string[] } {
   const cards: AiChatCard[] = [];
+  const { intents } = params;
 
-  if (params.tasks) {
-    for (const t of params.tasks.overdue.slice(0, 2)) {
+  if (params.tasks && intents.tasks) {
+    const filterScope = (items: TasksBriefing["overdue"]) =>
+      intents.askUnitTasks ? items : items.filter((i) => i.isMine);
+
+    const dueSoonPool = [...filterScope(params.tasks.dueWithin48h), ...filterScope(params.tasks.dueWithin7d)];
+    const overduePool = filterScope(params.tasks.overdue);
+
+    const orderedTasks = intents.onlyDueSoon
+      ? dueSoonPool
+      : intents.onlyOverdue
+      ? overduePool
+      : [...dueSoonPool.slice(0, 3), ...overduePool.slice(0, 2)];
+
+    for (const t of orderedTasks.slice(0, 4)) {
       const owners = [...t.assigneeNames, ...t.groupNames].slice(0, 2).join(", ");
       cards.push({
         id: `task-${t.id}`,
         kind: "task",
         title: t.title,
-        subtitle: `Hạn: ${t.dueLabel}${owners ? ` • ${owners}` : ""}`,
-        badge: "Quá hạn",
-        tone: "rose",
+        subtitle: `${translateTaskStatusVi(t.status)} • Hạn: ${t.dueLabel}${owners ? ` • ${owners}` : ""}`,
+        badge: t.isOverdue ? "Quá hạn" : "Sắp đến hạn",
+        tone: t.isOverdue ? "rose" : "orange",
       });
-    }
-    for (const t of params.tasks.dueWithin48h.slice(0, 3)) {
-      const owners = [...t.assigneeNames, ...t.groupNames].slice(0, 2).join(", ");
-      cards.push({
-        id: `task-${t.id}`,
-        kind: "task",
-        title: t.title,
-        subtitle: `Hạn: ${t.dueLabel}${owners ? ` • ${owners}` : ""}`,
-        badge: "Sắp đến hạn",
-        tone: "orange",
-      });
-    }
-    if (cards.length < 3 && params.tasks.blocked.length > 0) {
-      for (const t of params.tasks.blocked.slice(0, 2)) {
-        if (cards.some((c) => c.id === `task-${t.id}`)) continue;
-        cards.push({
-          id: `task-${t.id}`,
-          kind: "task",
-          title: t.title,
-          subtitle: `Đang bị chặn${t.blockedByTitles.length ? `: ${t.blockedByTitles[0]}` : ""}`,
-          badge: "Bị chặn",
-          tone: "amber",
-        });
-      }
     }
   }
 
-  if (params.rooms) {
+  if (params.rooms && intents.rooms) {
     const roomList =
       params.rooms.matchedRooms.length > 0
         ? params.rooms.matchedRooms.slice(0, 4)
@@ -146,7 +90,7 @@ function buildCardsAndSuggestions(params: {
     }
   }
 
-  if (params.equipment) {
+  if (params.equipment && intents.equipment) {
     const eqList =
       params.equipment.matchedMachines.length > 0
         ? params.equipment.matchedMachines.slice(0, 4)
@@ -166,36 +110,66 @@ function buildCardsAndSuggestions(params: {
   }
 
   if (params.account) {
-    for (const ev of params.account.upcomingEvents.slice(0, 2)) {
+    if (intents.meetings) {
+      const dayMatches = params.account.upcomingEvents.filter((ev) => ev.dateLabel === params.targetDateShort);
+      const evList = dayMatches.length > 0 ? dayMatches : params.account.upcomingEvents.slice(0, 2);
+      for (const ev of evList.slice(0, 3)) {
+        cards.push({
+          id: `ev-${ev.id}`,
+          kind: "schedule",
+          title: ev.title,
+          subtitle: `${ev.timeRange} ngày ${ev.dateLabel}${ev.roomName ? ` • ${ev.roomName}` : ""}`,
+          badge: "Lịch họp",
+          tone: "blue",
+        });
+      }
+    }
+
+    if (intents.myBookings) {
+      for (const b of params.account.upcomingBookings.slice(0, 3)) {
+        cards.push({
+          id: `bk-${b.id}`,
+          kind: "schedule",
+          title: `Đặt máy: ${b.machineName}`,
+          subtitle: `${b.timeRange} ngày ${b.dateLabel}${b.location ? ` • ${b.location}` : ""}`,
+          badge: b.status === "active" ? "Đang chạy" : "Đã đặt lịch",
+          tone: "blue",
+        });
+      }
+    }
+
+    if (intents.pvcd) {
+      const p = params.account.pvcSummary;
       cards.push({
-        id: `ev-${ev.id}`,
-        kind: "schedule",
-        title: ev.title,
-        subtitle: `${ev.timeRange} ngày ${ev.dateLabel}${ev.roomName ? ` • ${ev.roomName}` : ""}`,
-        badge: "Lịch họp",
+        id: "pvc-summary",
+        kind: "summary",
+        title: `${p.approvedHours} giờ chuẩn PVCD đã duyệt`,
+        subtitle: `${p.approvedCount} hoạt động đã duyệt • ${p.pendingCount} hoạt động đang chờ duyệt`,
+        badge: "PVCD",
         tone: "blue",
       });
     }
-    for (const b of params.account.upcomingBookings.slice(0, 2)) {
-      cards.push({
-        id: `bk-${b.id}`,
-        kind: "schedule",
-        title: `Đặt máy: ${b.machineName}`,
-        subtitle: `${b.timeRange} ngày ${b.dateLabel}${b.location ? ` • ${b.location}` : ""}`,
-        badge: b.status === "active" ? "Đang chạy" : "Đã đặt lịch",
-        tone: "blue",
-      });
+
+    if (intents.notifications) {
+      for (const n of params.account.unreadNotifications.slice(0, 3)) {
+        cards.push({
+          id: `notif-${n.id}`,
+          kind: "summary",
+          title: n.content.slice(0, 90),
+          subtitle: n.createdAtLabel,
+          badge: "Chưa đọc",
+          tone: "amber",
+        });
+      }
     }
   }
 
   const suggestions: string[] = [];
-  if (!params.intents.tasks) suggestions.push("Tổng hợp công việc sắp đến hạn");
-  if (!params.intents.rooms) suggestions.push("Chiều nay có phòng họp nào trống?");
-  if (!params.intents.equipment) suggestions.push("Thiết bị thí nghiệm nào đang rảnh hôm nay?");
-  if (!params.intents.schedule) suggestions.push("Lịch họp và thông báo của tôi hôm nay");
-  if (suggestions.length < 3) {
-    suggestions.push("Ngày mai từ 9h đến 11h phòng nào trống?");
-  }
+  if (!intents.tasks) suggestions.push("Công việc nào của tôi sắp đến hạn?");
+  if (!intents.rooms) suggestions.push("Chiều mai có phòng họp nào trống?");
+  if (!intents.equipment) suggestions.push("Thiết bị thí nghiệm nào đang rảnh hôm nay?");
+  if (!intents.meetings) suggestions.push("Lịch họp hôm nay của tôi có gì?");
+  if (!intents.pvcd && suggestions.length < 3) suggestions.push("Giờ chuẩn PVCD của tôi được bao nhiêu giờ?");
 
   return {
     cards: cards.slice(0, 6),
@@ -207,6 +181,7 @@ function buildDeterministicVietnameseAnswer(params: {
   user: Profile;
   intents: DetectedIntents;
   windowLabel: string;
+  targetDateShort: string;
   tasks: TasksBriefing | null;
   rooms: RoomsBriefing | null;
   equipment: EquipmentBriefing | null;
@@ -214,177 +189,222 @@ function buildDeterministicVietnameseAnswer(params: {
 }): { displayText: string; spokenText: string } {
   const displaySections: string[] = [];
   const spokenParts: string[] = [];
+  const { intents } = params;
 
-  if (params.tasks) {
+  if (params.tasks && intents.tasks) {
     const t = params.tasks;
-    const myOverdueItems = t.overdue.filter((i) => i.isMine);
-    const myDueSoonItems = t.dueWithin48h.filter((i) => i.isMine);
+    const myOverdue = t.overdue.filter((i) => i.isMine);
+    const myDueSoon = [...t.dueWithin48h.filter((i) => i.isMine), ...t.dueWithin7d.filter((i) => i.isMine)];
 
-    if (t.mine.open === 0 && !t.hasWiderScope) {
-      displaySections.push("📋 Công việc: Hiện tại bạn không còn công việc nào chưa hoàn thành.");
-      spokenParts.push("Hiện tại tài khoản của bạn không có công việc nào đang mở.");
-    } else {
-      const lines: string[] = [
-        `📋 Việc của bạn (bạn tạo hoặc được giao): ${t.mine.open} việc đang mở — ${t.mine.overdue} quá hạn, ${t.mine.dueWithin48h} sắp đến hạn trong 48 giờ.`,
-      ];
-      if (t.hasWiderScope) {
-        lines.push(
-          `🏢 Phạm vi ${t.scopeLabel}: ${t.scope.open} việc đang mở — ${t.scope.overdue} quá hạn, ${t.scope.dueWithin48h} sắp đến hạn trong 48 giờ.`
+    if (intents.onlyDueSoon) {
+      if (myDueSoon.length === 0) {
+        const extraOverdue =
+          t.mine.overdue > 0 ? ` Tuy nhiên bạn đang có ${t.mine.overdue} công việc đã quá hạn từ trước.` : "";
+        displaySections.push(`📋 Bạn không có công việc nào sắp đến hạn trong 7 ngày tới.${extraOverdue}`);
+        spokenParts.push(`Bạn không có công việc nào sắp đến hạn trong 7 ngày tới.${extraOverdue}`);
+      } else {
+        const lines = [`📋 Bạn có ${myDueSoon.length} công việc sắp đến hạn trong 7 ngày tới:`];
+        for (const item of myDueSoon.slice(0, 4)) {
+          const who = item.assigneeNames.join(", ") || item.groupNames.join(", ") || item.creatorName;
+          lines.push(`• ${item.title} (${translateTaskStatusVi(item.status)}) — Hạn: ${item.dueLabel} — Phụ trách: ${who}`);
+        }
+        displaySections.push(lines.join("\n"));
+        spokenParts.push(
+          `Bạn có ${myDueSoon.length} công việc sắp đến hạn, gần nhất là ${myDueSoon
+            .slice(0, 2)
+            .map((i) => `${i.title}, hạn ${i.dueLabel}, do ${i.assigneeNames[0] || i.creatorName} phụ trách`)
+            .join("; ")}.`
         );
       }
-
-      const highlightItems =
-        myOverdueItems.length + myDueSoonItems.length > 0
-          ? [...myOverdueItems.slice(0, 3), ...myDueSoonItems.slice(0, 3)]
-          : [...t.overdue.slice(0, 3), ...t.dueWithin48h.slice(0, 3)];
-      for (const item of highlightItems) {
-        const who =
-          item.assigneeNames.length > 0
-            ? item.assigneeNames.join(", ")
-            : item.groupNames.join(", ") || item.creatorName;
+    } else if (t.mine.open === 0 && (!intents.askUnitTasks || t.scope.open === 0)) {
+      displaySections.push("📋 Hiện tại bạn không có công việc nào đang mở.");
+      spokenParts.push("Hiện tại bạn không có công việc nào đang mở.");
+    } else {
+      const lines: string[] = [
+        `📋 Việc của bạn: ${t.mine.open} việc đang mở (${t.mine.overdue} quá hạn, ${t.mine.dueWithin48h} sắp đến hạn trong 48 giờ).`,
+      ];
+      if (intents.askUnitTasks && t.hasWiderScope) {
         lines.push(
-          `• [${item.isOverdue ? "Quá hạn" : "Sắp hạn"}${item.isMine ? "" : " • đơn vị"}] ${item.title} — Hạn: ${item.dueLabel} — Phụ trách: ${who}`
+          `🏢 Phạm vi ${t.scopeLabel}: ${t.scope.open} việc đang mở (${t.scope.overdue} quá hạn, ${t.scope.dueWithin48h} sắp đến hạn trong 48 giờ).`
+        );
+      }
+      const listToShow = intents.onlyOverdue
+        ? (intents.askUnitTasks ? t.overdue : myOverdue).slice(0, 4)
+        : [...myDueSoon.slice(0, 3), ...myOverdue.slice(0, 3)];
+      for (const item of listToShow) {
+        const who = item.assigneeNames.join(", ") || item.groupNames.join(", ") || item.creatorName;
+        lines.push(
+          `• [${item.isOverdue ? "Quá hạn" : "Sắp hạn"}] ${item.title} (${translateTaskStatusVi(item.status)}) — Hạn: ${item.dueLabel} — Phụ trách: ${who}`
         );
       }
       displaySections.push(lines.join("\n"));
-
-      const spokenItems: string[] = [];
-      spokenItems.push(
-        `Bạn đang có ${t.mine.open} công việc của riêng mình chưa xong, trong đó ${t.mine.overdue} việc quá hạn và ${t.mine.dueWithin48h} việc sắp đến hạn trong 48 giờ tới.`
+      spokenParts.push(
+        `Bạn có ${t.mine.open} việc đang mở, gồm ${t.mine.overdue} việc quá hạn và ${t.mine.dueWithin48h} việc sắp đến hạn trong 48 giờ.`
       );
-      if (t.hasWiderScope) {
-        spokenItems.push(
-          `Trong phạm vi ${t.scopeLabel} có ${t.scope.open} việc đang mở, ${t.scope.overdue} việc quá hạn.`
-        );
-      }
-      for (const item of highlightItems.slice(0, 3)) {
-        const who = item.assigneeNames[0] || item.groupNames[0] || item.creatorName;
-        spokenItems.push(
-          `${item.isOverdue ? "Việc quá hạn là" : "Việc sắp hạn là"} ${item.title}, hạn ${item.dueLabel}, do ${who} phụ trách.`
-        );
-      }
-      spokenParts.push(spokenItems.join(" "));
     }
   }
 
-  if (params.rooms) {
+  if (params.rooms && intents.rooms) {
     const r = params.rooms;
     if (r.matchedRooms.length > 0) {
       const top = r.matchedRooms[0];
       const slots = top.freeSlotsToday.map((s) => s.label).join(", ") || "đã kín lịch cả ngày";
       displaySections.push(
-        `🏢 Phòng ${top.name} (${top.capacity} chỗ) khung ${r.windowLabel}: ${
-          top.isFreeInWindow ? "ĐANG TRỐNG." : `ĐANG CÓ LỊCH (${top.conflictsInWindow.map((c) => c.timeRange).join(", ")}).`
-        }\n• Khung giờ trống trong ngày: ${slots}`
+        `🏢 ${top.name} (${top.capacity} chỗ) khung ${r.windowLabel}: ${
+          top.isFreeInWindow ? "Đang trống." : `Đang có lịch (${top.conflictsInWindow.map((c) => c.timeRange).join(", ")}).`
+        }\n• Giờ trống trong ngày: ${slots}`
       );
       spokenParts.push(
         top.isFreeInWindow
-          ? `Phòng ${top.name} sức chứa ${top.capacity} chỗ đang trống vào ${r.windowLabel}.`
-          : `Phòng ${top.name} bận vào ${r.windowLabel}, nhưng còn trống các khung ${slots}.`
+          ? `${top.name} sức chứa ${top.capacity} chỗ đang trống vào ${r.windowLabel}.`
+          : `${top.name} đang bận khung ${r.windowLabel}, còn trống các khung ${slots}.`
       );
     } else if (r.freeRooms.length > 0) {
       const topRooms = r.freeRooms.slice(0, 5);
       displaySections.push(
-        `🏢 Phòng họp trống (${r.windowLabel}): Có ${r.freeRooms.length} phòng phù hợp:\n` +
+        `🏢 Có ${r.freeRooms.length} phòng họp trống khung ${r.windowLabel}:\n` +
           topRooms.map((rm) => `• ${rm.name} (${rm.capacity} chỗ)`).join("\n")
       );
       spokenParts.push(
-        `Trong khung ${r.windowLabel} có ${r.freeRooms.length} phòng họp đang trống, ví dụ ${topRooms
+        `Khung ${r.windowLabel} có ${r.freeRooms.length} phòng trống, gồm ${topRooms
           .slice(0, 3)
           .map((rm) => `${rm.name} sức chứa ${rm.capacity} chỗ`)
           .join(", ")}.`
       );
     } else {
-      const alt = r.busyRooms.find((b) => b.freeSlotsToday.length > 0);
-      displaySections.push(
-        `🏢 Không có phòng họp nào trống đúng khung ${r.windowLabel}.${
-          alt ? ` Gợi ý: ${alt.name} trống lúc ${alt.freeSlotsToday.map((s) => s.label).join(", ")}.` : ""
-        }`
-      );
-      spokenParts.push(
-        `Khung ${r.windowLabel} hiện các phòng đều kín.${
-          alt ? ` Bạn có thể tham khảo phòng ${alt.name} trống lúc ${alt.freeSlotsToday[0].label}.` : ""
-        }`
-      );
+      displaySections.push(`🏢 Không còn phòng họp nào trống đúng khung ${r.windowLabel}.`);
+      spokenParts.push(`Khung ${r.windowLabel} hiện không còn phòng họp nào trống.`);
     }
   }
 
-  if (params.equipment) {
+  if (params.equipment && intents.equipment) {
     const e = params.equipment;
     if (e.matchedMachines.length > 0) {
       const top = e.matchedMachines[0];
-      const slots = top.freeSlotsToday.map((s) => s.label).join(", ") || "không còn giờ trống trong ngày";
+      const slots = top.freeSlotsToday.map((s) => s.label).join(", ") || "không còn giờ trống";
       displaySections.push(
-        `🔬 Thiết bị ${top.name} (${top.location}) khung ${e.windowLabel}: ${
-          top.isFreeInWindow ? "SẴN SÀNG TRỐNG GIỜ." : `${top.conflictReason || top.dynamicLabel}.`
-        }\n• Chứng chỉ tập huấn của bạn: ${top.hasUserTraining ? "Đã đạt" : "Chưa có/Hết hạn"}\n• Các khung giờ trống trong ngày: ${slots}`
+        `🔬 ${top.name} (${top.location}) khung ${e.windowLabel}: ${
+          top.isFreeInWindow ? "Đang rảnh." : `${top.conflictReason || top.dynamicLabel}.`
+        }\n• Tập huấn của bạn: ${top.hasUserTraining ? "Đã đạt" : "Chưa có chứng chỉ"}\n• Khung trống trong ngày: ${slots}`
       );
       spokenParts.push(
         top.isFreeInWindow
-          ? `Thiết bị ${top.name} tại ${top.location} đang trống vào ${e.windowLabel}.`
-          : `Thiết bị ${top.name} hiện ${top.conflictReason || top.dynamicLabel}. Các khung trống trong ngày là ${slots}.`
+          ? `Thiết bị ${top.name} tại ${top.location} đang rảnh vào ${e.windowLabel}.`
+          : `Thiết bị ${top.name} hiện ${top.conflictReason || top.dynamicLabel}, còn trống lúc ${slots}.`
+      );
+    } else if (e.availableMachines.length > 0) {
+      const byRoom = new Map<string, string[]>();
+      for (const m of e.availableMachines) {
+        const loc = m.location || "Phòng Lab";
+        const arr = byRoom.get(loc) || [];
+        arr.push(m.name);
+        byRoom.set(loc, arr);
+      }
+      const groupLines = Array.from(byRoom.entries())
+        .slice(0, 4)
+        .map(([loc, names]) => {
+          const sample = names.slice(0, 3).join(", ");
+          return `• Phòng ${loc} (${names.length} máy): ${sample}${names.length > 3 ? ` và ${names.length - 3} máy khác` : ""}`;
+        });
+      displaySections.push(
+        `🔬 Có ${e.availableMachines.length}/${e.totalMachines} thiết bị đang rảnh (${e.windowLabel}):\n` +
+          groupLines.join("\n")
+      );
+      const topGroupSpoken = Array.from(byRoom.entries())
+        .slice(0, 2)
+        .map(([loc, names]) => `phòng ${loc} có ${names.length} máy như ${names.slice(0, 2).join(", ")}`)
+        .join("; ");
+      spokenParts.push(
+        `Hiện có ${e.availableMachines.length} trên ${e.totalMachines} thiết bị đang rảnh, tiêu biểu tại ${topGroupSpoken}.`
       );
     } else {
-      const topAvail = e.availableMachines.slice(0, 5);
-      if (topAvail.length > 0) {
-        displaySections.push(
-          `🔬 Thiết bị thí nghiệm trống (${e.windowLabel}): Có ${e.availableMachines.length}/${e.totalMachines} máy sẵn sàng:\n` +
-            topAvail.map((m) => `• ${m.name} (${m.location})`).join("\n")
-        );
-        spokenParts.push(
-          `Trong khung ${e.windowLabel} có ${e.availableMachines.length} thiết bị đang trống, nổi bật như ${topAvail
-            .slice(0, 3)
-            .map((m) => m.name)
-            .join(", ")}.`
-        );
-      } else {
-        displaySections.push(`🔬 Hiện tại không có thiết bị nào trống vào khung ${e.windowLabel}.`);
-        spokenParts.push(`Hiện tại không có thiết bị thí nghiệm nào trống vào ${e.windowLabel}.`);
-      }
+      displaySections.push(`🔬 Hiện không có thiết bị nào rảnh vào khung ${e.windowLabel}.`);
+      spokenParts.push(`Hiện không có thiết bị thí nghiệm nào rảnh vào ${e.windowLabel}.`);
     }
   }
 
-  if (params.account && params.intents.schedule) {
+  if (params.account) {
     const a = params.account;
-    const lines: string[] = [];
-    if (a.upcomingEvents.length > 0) {
-      lines.push(
-        `📅 Lịch họp sắp tới (${a.upcomingEvents.length}): ` +
-          a.upcomingEvents
-            .slice(0, 3)
-            .map((ev) => `${ev.title} (${ev.timeRange} ${ev.dateLabel}${ev.roomName ? `, ${ev.roomName}` : ""})`)
-            .join("; ")
-      );
+    if (intents.meetings) {
+      const dayEvents = a.upcomingEvents.filter((ev) => ev.dateLabel === params.targetDateShort);
+      if (dayEvents.length > 0) {
+        displaySections.push(
+          `📅 Lịch họp ngày ${params.targetDateShort} (${dayEvents.length} cuộc họp):\n` +
+            dayEvents.map((ev) => `• ${ev.timeRange}: ${ev.title}${ev.roomName ? ` (${ev.roomName})` : ""}`).join("\n")
+        );
+        spokenParts.push(
+          `Ngày ${params.targetDateShort} bạn có ${dayEvents.length} cuộc họp, gần nhất là ${dayEvents[0].title} lúc ${dayEvents[0].timeRange}.`
+        );
+      } else {
+        displaySections.push(`📅 Bạn không có lịch họp nào trong ngày ${params.targetDateShort}.`);
+        spokenParts.push(`Bạn không có lịch họp nào trong ngày ${params.targetDateShort}.`);
+      }
     }
-    if (a.upcomingBookings.length > 0) {
-      lines.push(
-        `🧪 Lịch đặt máy của bạn (${a.upcomingBookings.length}): ` +
-          a.upcomingBookings.slice(0, 2).map((b) => `${b.machineName} (${b.timeRange} ${b.dateLabel})`).join("; ")
-      );
-    }
-    lines.push(
-      `🔔 Thông báo chưa đọc: ${a.unreadNotificationCount} • Giờ chuẩn PVCD đã duyệt: ${a.pvcSummary.approvedHours} giờ (${a.pvcSummary.pendingCount} hồ sơ chờ duyệt).`
-    );
-    displaySections.push(lines.join("\n"));
 
-    if (spokenParts.length === 0 || a.upcomingEvents.length > 0) {
-      const nextEv = a.upcomingEvents[0];
+    if (intents.myBookings) {
+      if (a.upcomingBookings.length > 0) {
+        displaySections.push(
+          `🧪 Lịch đặt máy sắp tới (${a.upcomingBookings.length}):\n` +
+            a.upcomingBookings.slice(0, 3).map((b) => `• ${b.machineName}: ${b.timeRange} ngày ${b.dateLabel}`).join("\n")
+        );
+        spokenParts.push(
+          `Bạn có ${a.upcomingBookings.length} ca đặt máy sắp tới, gần nhất là ${a.upcomingBookings[0].machineName} lúc ${a.upcomingBookings[0].timeRange} ngày ${a.upcomingBookings[0].dateLabel}.`
+        );
+      } else if (!intents.broadOverview) {
+        displaySections.push("🧪 Hiện bạn chưa có lịch đặt máy thí nghiệm nào sắp tới.");
+        spokenParts.push("Hiện bạn chưa có lịch đặt máy thí nghiệm nào sắp tới.");
+      }
+    }
+
+    if (intents.notifications) {
+      if (a.unreadNotificationCount === 0) {
+        if (!intents.broadOverview) {
+          displaySections.push("🔔 Bạn không có thông báo nào chưa đọc.");
+          spokenParts.push("Bạn không có thông báo nào chưa đọc.");
+        }
+      } else {
+        displaySections.push(
+          `🔔 Bạn có ${a.unreadNotificationCount} thông báo chưa đọc` +
+            (a.unreadNotifications.length > 0
+              ? `:\n` + a.unreadNotifications.slice(0, 3).map((n) => `• ${n.content}`).join("\n")
+              : ".")
+        );
+        spokenParts.push(`Bạn đang có ${a.unreadNotificationCount} thông báo chưa đọc.`);
+      }
+    }
+
+    if (intents.pvcd) {
+      const p = a.pvcSummary;
+      const line = `🎓 Giờ chuẩn PVCD của bạn: ${p.approvedHours} giờ đã được duyệt (${p.approvedCount} hoạt động đã duyệt, ${p.pendingCount} hoạt động đang chờ duyệt).`;
+      displaySections.push(line);
       spokenParts.push(
-        nextEv
-          ? `Lịch họp gần nhất của bạn là ${nextEv.title} lúc ${nextEv.timeRange} ngày ${nextEv.dateLabel}. Hiện bạn có ${a.unreadNotificationCount} thông báo chưa đọc và ${a.pvcSummary.approvedHours} giờ PVCD đã duyệt.`
-          : `Bạn đang có ${a.unreadNotificationCount} thông báo chưa đọc và ${a.pvcSummary.approvedHours} giờ PVCD đã duyệt.`
+        `Hiện tại bạn đạt ${p.approvedHours} giờ chuẩn PVCD đã được duyệt, với ${p.approvedCount} hoạt động đã duyệt và ${p.pendingCount} hoạt động đang chờ duyệt.`
       );
     }
   }
 
   if (displaySections.length === 0) {
-    const fallback = `Xin chào ${params.user.fullName}, tôi là Trợ lý hỏi đáp chỉ đọc UTT-Smart. Bạn có thể hỏi về công việc sắp đến hạn, phòng họp trống, thiết bị thí nghiệm trống hoặc lịch cá nhân của mình.`;
-    return { displayText: fallback, spokenText: fallback };
+    const greet = `Xin chào ${params.user.fullName}! Bạn có thể hỏi mình về công việc sắp đến hạn, phòng họp trống, thiết bị thí nghiệm rảnh, lịch họp cá nhân hoặc giờ chuẩn PVCD.`;
+    return { displayText: greet, spokenText: sanitizeForSpeech(greet) };
   }
 
-  const displayText = displaySections.join("\n\n");
-  const spokenText = sanitizeForSpeech(spokenParts.join(" "));
-  return { displayText, spokenText };
+  return {
+    displayText: displaySections.join("\n\n"),
+    spokenText: sanitizeForSpeech(spokenParts.join(" ")),
+  };
+}
+
+function buildTargetedMutationNotice(intents: DetectedIntents): string {
+  if (intents.rooms || intents.meetings) {
+    return 'Mình đang ở chế độ hỏi đáp chỉ đọc nên không thể đặt phòng hay tạo lịch họp giúp bạn. Bạn vui lòng mở tab "Lịch & Phòng" trong ứng dụng để đặt nhé.';
+  }
+  if (intents.equipment || intents.myBookings) {
+    return 'Mình đang ở chế độ hỏi đáp chỉ đọc nên không thể đặt hay huỷ lịch máy thí nghiệm giúp bạn. Bạn vui lòng mở tab "Thiết bị" (hoặc quét mã QR trên máy) để thao tác nhé.';
+  }
+  if (intents.tasks) {
+    return 'Mình đang ở chế độ hỏi đáp chỉ đọc nên không thể tạo hay chỉnh sửa công việc giúp bạn. Bạn vui lòng mở tab "Công việc" trong ứng dụng để thao tác nhé.';
+  }
+  return READ_ONLY_NOTICE;
 }
 
 export async function answerReadOnlyQuestion(params: {
@@ -395,9 +415,109 @@ export async function answerReadOnlyQuestion(params: {
 }): Promise<AiChatResponsePayload> {
   const now = new Date();
   const cfg = resolveAiConfig();
-  const timeWin = extractVietnamTimeWindow(params.message, now);
   const intents = detectIntents(params.message, params.history);
   const mutationIntent = detectMutationIntent(params.message);
+
+  // 1. Fast-path for pure greetings / capability check (zero DB clutter, instant crisp reply)
+  if (intents.greetingOnly && !mutationIntent) {
+    const greetDisplay = `Xin chào ${params.user.fullName}! Mình có thể tra cứu nhanh giúp bạn công việc sắp đến hạn, phòng họp trống, thiết bị thí nghiệm rảnh, lịch họp và giờ chuẩn PVCD.`;
+    return {
+      replyId: randomUUID(),
+      displayText: greetDisplay,
+      spokenText: sanitizeForSpeech(greetDisplay),
+      cards: [],
+      suggestions: [
+        "Công việc nào của tôi sắp đến hạn?",
+        "Chiều mai có phòng họp nào trống?",
+        "Thiết bị thí nghiệm nào đang rảnh hôm nay?",
+      ],
+      providerMode: isLlmConfigured(cfg) ? "llm" : "local_fallback",
+      modelName: isLlmConfigured(cfg) ? cfg.model : "UTT Trợ lý",
+      generatedAt: now.toISOString(),
+    };
+  }
+
+  const timeWin = extractVietnamTimeWindow(params.message, now);
+  const targetDateShort = formatViDateShort(timeWin.startsAt);
+  const todayShort = formatViDateShort(now);
+
+  // 2. Fast-path for write/mutation requests: crisp single refusal without redundant LLM chatter or unrelated task cards.
+  // If user tried to book a room or equipment, include a 1-line factual availability lookup for that room/equipment.
+  if (mutationIntent) {
+    const notice = buildTargetedMutationNotice(intents);
+    let lookupLine = "";
+    const lookupCards: AiChatCard[] = [];
+
+    if (intents.rooms) {
+      const rooms = await getFreeRoomsBriefing({
+        userId: params.user.id,
+        startsAt: timeWin.startsAt,
+        endsAt: timeWin.endsAt,
+        dateStr: timeWin.dateStr,
+        windowLabel: timeWin.labelVi,
+        minCapacity: timeWin.minCapacity,
+        question: params.message,
+      });
+      if (rooms.matchedRooms.length > 0) {
+        const r = rooms.matchedRooms[0];
+        lookupLine = r.isFreeInWindow
+          ? `Thông tin tra cứu nhanh: ${r.name} (${r.capacity} chỗ) hiện đang trống vào khung ${rooms.windowLabel}.`
+          : `Thông tin tra cứu nhanh: ${r.name} hiện đã có lịch vào khung ${rooms.windowLabel} (còn trống: ${
+              r.freeSlotsToday.map((s) => s.label).join(", ") || "hết chỗ trong ngày"
+            }).`;
+        lookupCards.push({
+          id: `room-${r.id}`,
+          kind: "room",
+          title: `${r.name} (${r.capacity} chỗ)`,
+          subtitle: r.isFreeInWindow ? `Trống ${rooms.windowLabel}` : "Đang có lịch trùng",
+          badge: r.isFreeInWindow ? "Phòng trống" : "Đang có lịch",
+          tone: r.isFreeInWindow ? "emerald" : "amber",
+        });
+      }
+    } else if (intents.equipment) {
+      const eq = await getAvailableEquipmentBriefing({
+        userId: params.user.id,
+        startsAt: timeWin.startsAt,
+        endsAt: timeWin.endsAt,
+        dateStr: timeWin.dateStr,
+        windowLabel: timeWin.labelVi,
+        question: params.message,
+        now,
+      });
+      if (eq.matchedMachines.length > 0) {
+        const m = eq.matchedMachines[0];
+        lookupLine = m.isFreeInWindow
+          ? `Thông tin tra cứu nhanh: ${m.name} (${m.location}) hiện đang rảnh vào khung ${eq.windowLabel}.`
+          : `Thông tin tra cứu nhanh: ${m.name} hiện ${m.conflictReason || m.dynamicLabel}.`;
+        lookupCards.push({
+          id: `eq-${m.id}`,
+          kind: "machine",
+          title: m.name,
+          subtitle: `${m.location} • ${m.isFreeInWindow ? "Đang rảnh" : m.conflictReason || m.dynamicLabel}`,
+          badge: m.isFreeInWindow ? "Thiết bị trống" : m.dynamicLabel,
+          tone: m.isFreeInWindow ? "emerald" : "amber",
+        });
+      }
+    }
+
+    const fullDisplay = lookupLine ? `${notice}\n\n${lookupLine}` : notice;
+    return {
+      replyId: randomUUID(),
+      displayText: fullDisplay,
+      spokenText: sanitizeForSpeech(lookupLine ? `${notice} ${lookupLine}` : notice),
+      cards: lookupCards,
+      suggestions: [
+        "Công việc nào của tôi sắp đến hạn?",
+        "Chiều mai có phòng họp nào trống?",
+        "Thiết bị thí nghiệm nào đang rảnh hôm nay?",
+      ],
+      providerMode: isLlmConfigured(cfg) ? "llm" : "local_fallback",
+      modelName: isLlmConfigured(cfg) ? cfg.model : "UTT Trợ lý",
+      generatedAt: now.toISOString(),
+    };
+  }
+
+  const needAccountQuery = intents.meetings || intents.myBookings || intents.notifications || intents.pvcd;
 
   const [tasks, rooms, equipment, account] = await Promise.all([
     intents.tasks ? getTasksBriefingForUser(params.user.id, now) : Promise.resolve(null),
@@ -423,13 +543,19 @@ export async function answerReadOnlyQuestion(params: {
           now,
         })
       : Promise.resolve(null),
-    intents.schedule
-      ? getPersonalScheduleAndAccountSummary(params.user.id, timeWin.startsAt, now)
+    needAccountQuery
+      ? getPersonalScheduleAndAccountSummary(params.user.id, timeWin.startsAt, now, {
+          includeEvents: intents.meetings,
+          includeBookings: intents.myBookings,
+          includeNotifications: intents.notifications,
+          includePvcd: intents.pvcd,
+        })
       : Promise.resolve(null),
   ]);
 
   const { cards, suggestions } = buildCardsAndSuggestions({
     intents,
+    targetDateShort,
     tasks,
     rooms,
     equipment,
@@ -440,6 +566,7 @@ export async function answerReadOnlyQuestion(params: {
     user: params.user,
     intents,
     windowLabel: timeWin.labelVi,
+    targetDateShort,
     tasks,
     rooms,
     equipment,
@@ -457,7 +584,8 @@ export async function answerReadOnlyQuestion(params: {
 
     if (reachable) {
       const compact = buildCompactContextSnapshot({
-        nowLabel: `${formatViTimeHHMM(now)} ngày ${formatViDateShort(now)}`,
+        nowLabel: `${formatViTimeHHMM(now)} ngày ${todayShort}`,
+        todayShort,
         user: {
           fullName: params.user.fullName,
           role: params.user.role,
@@ -468,12 +596,20 @@ export async function answerReadOnlyQuestion(params: {
         rooms,
         equipment,
         account,
+        options: {
+          includeUnitTasks: intents.askUnitTasks,
+          includeEvents: intents.meetings,
+          includeBookings: intents.myBookings,
+          includeNotifications: intents.notifications,
+          includePvcd: intents.pvcd,
+          targetDateLabel: targetDateShort,
+        },
       });
       const { json: contextJson } = fitSnapshotToBudget(compact, cfg.maxContextChars);
 
       const trimmedHistory: LlmChatMessage[] = params.history.slice(-4).map((h) => ({
         role: h.role,
-        content: h.content.slice(0, 600),
+        content: h.content.slice(0, 500),
       }));
 
       try {
@@ -484,7 +620,7 @@ export async function answerReadOnlyQuestion(params: {
             role: "user",
             content: `Câu hỏi của ${params.user.fullName}: "${params.message}"\n\n${
               mutationIntent ? `${buildMutationReminder()}\n\n` : ""
-            }Dữ liệu tài khoản & hệ thống hiện tại (JSON):\n${contextJson}`,
+            }Dữ liệu JSON để trả lời:\n${contextJson}`,
           },
         ]);
         const parsed = parseLlmAnswer(result.content);
@@ -505,7 +641,6 @@ export async function answerReadOnlyQuestion(params: {
     }
   }
 
-  // Final read-only safety net for both AI and local answers
   const guarded = enforceReadOnlyAnswer({ displayText, spokenText }, mutationIntent);
 
   return {

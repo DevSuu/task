@@ -7,63 +7,100 @@ import type {
 } from "./readonly-queries";
 
 /**
- * Compact, size-bounded context sent to the LLM.
- * Small local models (e.g. qwen2.5:7b on Ollama with a 4k context) silently drop the beginning of
- * prompts that are too long, which would remove the system rules. So we keep only the fields the
- * model needs and trim lists until the JSON fits the configured character budget.
+ * Compact, Vietnamese-labeled, size-bounded context sent to the LLM.
+ * Explicit Vietnamese keys prevent 7B models from confusing clock time with PVCD credit hours,
+ * mistranslating workflow statuses (e.g. "Review" -> "Chờ duyệt"), or mixing overdue tasks with due-soon tasks.
  */
 export interface CompactTask {
-  title: string;
-  status: string;
-  due: string;
-  owner: string;
-  mine: boolean;
-  blockedBy?: string;
+  tieuDe: string;
+  trangThai: string;
+  hanChot: string;
+  nguoiPhuTrach: string;
+  biChanBoi?: string;
+}
+
+export interface CompactContextOptions {
+  includeUnitTasks?: boolean;
+  includeEvents?: boolean;
+  includeBookings?: boolean;
+  includeNotifications?: boolean;
+  includePvcd?: boolean;
+  targetDateLabel?: string; // e.g. "17/12"
 }
 
 export interface CompactContextSnapshot {
-  now: string;
-  user: { fullName: string; role: string; department: string };
-  requestedWindow: { date: string; label: string; minCapacity: number | null };
+  ngayThamChieu: string;
+  nguoiDung: { hoTen: string; vaiTro: string; donVi: string };
+  khungThoiGianHoi?: { ngay: string; moTa: string; sucChuaToiThieu: number | null };
   tasks?: {
     summary: string;
-    overdue: CompactTask[];
-    dueWithin48h: CompactTask[];
-    dueWithin7d?: CompactTask[];
-    blocked?: CompactTask[];
-    inReview?: CompactTask[];
+    ketLuanSapDenHan: string;
+    viecCuaBanSapDenHan48Gio: CompactTask[];
+    viecCuaBanSapDenHan7Ngay?: CompactTask[];
+    viecCuaBanDaQuaHan: CompactTask[];
+    viecDangBiChan?: CompactTask[];
+    viecDangChoDuyet?: CompactTask[];
+    viecKhacTrongDonVi?: CompactTask[];
   };
   rooms?: {
-    window: string;
-    totalRooms: number;
-    freeCount: number;
-    free: string[];
-    matched: Array<{ name: string; capacity: number; freeInWindow: boolean; conflicts: string[]; freeSlotsToday: string[] }>;
-    busySample?: Array<{ name: string; conflicts: string[] }>;
+    khungGio: string;
+    ketLuanPhongTrong: string;
+    tongSoPhong: number;
+    soPhongTrong: number;
+    danhSachPhongTrong: string[];
+    phongKhopTen: Array<{
+      tenPhong: string;
+      sucChua: number;
+      trongKhungGioNay: boolean;
+      lichTrung: string[];
+      khungGioTrongTrongNgay: string[];
+    }>;
+    mauPhongDangBan?: Array<{ tenPhong: string; lichTrung: string[] }>;
   };
   equipment?: {
-    window: string;
-    totalMachines: number;
-    availableCount: number;
-    available: Array<{ name: string; location: string; trained: boolean }>;
-    matched: Array<{
-      name: string;
-      location: string;
-      freeInWindow: boolean;
-      status: string;
-      reason: string | null;
-      trained: boolean;
-      freeSlotsToday: string[];
+    khungGio: string;
+    tongQuan: string;
+    nhomMayRanhTheoPhong: string[];
+    danhSachMayRanhMau: Array<{ tenMay: string; viTri: string; daTapHuan: boolean }>;
+    mayKhopTen: Array<{
+      tenMay: string;
+      viTri: string;
+      ranhKhungGioNay: boolean;
+      trangThai: string;
+      lyDoBan: string | null;
+      daTapHuan: boolean;
+      khungGioTrongTrongNgay: string[];
     }>;
-    busySample?: Array<{ name: string; reason: string }>;
+    mauMayDangBanHoacBaoTri?: Array<{ tenMay: string; lyDo: string }>;
   };
-  account?: {
-    events: Array<{ title: string; time: string; date: string; room: string | null }>;
-    bookings: Array<{ machine: string; time: string; date: string; status: string }>;
-    unreadNotifications: number;
-    latestNotifications: string[];
-    pvc: ScheduleAndAccountBriefing["pvcSummary"];
+  lichHop?: {
+    ngayDangHoi: string;
+    cuocHopTrongNgayDangHoi: Array<{ tieuDe: string; gio: string; ngay: string; phong: string | null }>;
+    cuocHop7NgayToi: Array<{ tieuDe: string; gio: string; ngay: string; phong: string | null }>;
   };
+  lichDatMayCaNhan?: Array<{ tenMay: string; gio: string; ngay: string; trangThai: string }>;
+  thongBaoChuaDoc?: {
+    soLuongChuaDoc: number;
+    moiNhat: string[];
+  };
+  gioChuanPVCD?: {
+    tongGioTinChiDaDuyet: number;
+    soMinhChungDaDuyet: number;
+    soMinhChungChoDuyet: number;
+    ketLuanChuan: string;
+  };
+}
+
+const TASK_STATUS_VI: Record<string, string> = {
+  Pending: "Cần làm",
+  "In Progress": "Đang thực hiện",
+  "External Review": "Chờ duyệt ngoài",
+  Review: "Chờ duyệt",
+  Done: "Hoàn thành",
+};
+
+export function translateTaskStatusVi(status: string): string {
+  return TASK_STATUS_VI[status] || status;
 }
 
 function cut(text: string, max: number): string {
@@ -71,73 +108,147 @@ function cut(text: string, max: number): string {
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
-function compactTask(item: ReadOnlyTaskItem): CompactTask {
+function formatOwnerSummary(item: ReadOnlyTaskItem): string {
   const owners = item.assigneeNames.length > 0 ? item.assigneeNames : item.groupNames;
+  if (owners.length === 0) return cut(item.creatorName, 45);
+  if (owners.length <= 2) return owners.join(", ");
+  return `${owners.slice(0, 2).join(", ")} và ${owners.length - 2} người khác`;
+}
+
+function compactTask(item: ReadOnlyTaskItem): CompactTask {
   const task: CompactTask = {
-    title: cut(item.title, 90),
-    status: item.status,
-    due: item.dueLabel,
-    owner: cut(owners.join(", ") || item.creatorName, 60),
-    mine: item.isMine,
+    tieuDe: cut(item.title, 90),
+    trangThai: translateTaskStatusVi(item.status),
+    hanChot: item.dueLabel,
+    nguoiPhuTrach: formatOwnerSummary(item),
   };
   if (item.blockedByTitles.length > 0) {
-    task.blockedBy = cut(item.blockedByTitles[0], 60);
+    task.biChanBoi = cut(item.blockedByTitles[0], 60);
   }
   return task;
 }
 
+function groupMachinesByLocation(
+  machines: Array<{ name: string; location: string }>
+): string[] {
+  const byLoc = new Map<string, string[]>();
+  for (const m of machines) {
+    const normalizedLoc = (m.location || "Phòng thí nghiệm")
+      .trim()
+      .replace(/\s*-\s*/g, "-");
+    const list = byLoc.get(normalizedLoc) || [];
+    list.push(cut(m.name, 45));
+    byLoc.set(normalizedLoc, list);
+  }
+  const sortedEntries = Array.from(byLoc.entries()).sort((a, b) => b[1].length - a[1].length);
+  const top = sortedEntries.slice(0, 3).map(([loc, names]) => {
+    const sample = names.slice(0, 2).join(", ");
+    const extra = names.length > 2 ? ` và ${names.length - 2} máy khác` : "";
+    return `Phòng ${loc} có ${names.length} máy rảnh (${sample}${extra})`;
+  });
+  if (sortedEntries.length > 3) {
+    const restCount = sortedEntries.slice(3).reduce((acc, [, arr]) => acc + arr.length, 0);
+    top.push(`Các phòng khác còn ${restCount} máy rảnh`);
+  }
+  return top;
+}
+
 export function buildCompactContextSnapshot(input: {
   nowLabel: string;
+  todayShort?: string;
   user: { fullName: string; role: string; department: string };
   window: { date: string; label: string; minCapacity?: number };
   tasks: TasksBriefing | null;
   rooms: RoomsBriefing | null;
   equipment: EquipmentBriefing | null;
   account: ScheduleAndAccountBriefing | null;
+  options?: CompactContextOptions;
 }): CompactContextSnapshot {
+  const opts = input.options || {};
+  // Strip raw HH:MM clock prefix when only non-time queries (like PVCD) run, avoiding "giờ đồng hồ" vs "giờ chuẩn PVCD" confusion
+  const datePartMatch = input.nowLabel.match(/ngày\s+(\d{2}\/\d{2})/i);
+  const cleanDateRef = input.todayShort || (datePartMatch ? datePartMatch[1] : input.window.date);
+
   const snapshot: CompactContextSnapshot = {
-    now: input.nowLabel,
-    user: input.user,
-    requestedWindow: {
-      date: input.window.date,
-      label: input.window.label,
-      minCapacity: input.window.minCapacity ?? null,
+    ngayThamChieu: cleanDateRef,
+    nguoiDung: {
+      hoTen: input.user.fullName,
+      vaiTro: input.user.role,
+      donVi: input.user.department,
     },
   };
 
+  if (input.rooms || input.equipment || opts.includeEvents) {
+    snapshot.khungThoiGianHoi = {
+      ngay: input.window.date,
+      moTa: input.window.label,
+      sucChuaToiThieu: input.window.minCapacity ?? null,
+    };
+  }
+
   if (input.tasks) {
     const t = input.tasks;
-    const mineLine = `Việc của riêng bạn: ${t.mine.open} việc đang mở, trong đó ${t.mine.overdue} việc quá hạn và ${t.mine.dueWithin48h} việc sắp đến hạn trong 48 giờ.`;
+    const includeUnit = Boolean(opts.includeUnitTasks);
+    const myDue48 = t.dueWithin48h.filter((i) => i.isMine);
+    const myDue7d = t.dueWithin7d.filter((i) => i.isMine);
+    const myOverdue = t.overdue.filter((i) => i.isMine);
+
+    const mineLine = `Việc của riêng bạn: ${t.mine.open} việc đang mở, trong đó ${t.mine.overdue} việc đã quá hạn và ${t.mine.dueWithin48h} việc sắp đến hạn trong 48 giờ tới.`;
     const scopeLine = t.hasWiderScope
-      ? ` Trong phạm vi ${t.scopeLabel}: tổng cộng ${t.scope.open} việc đang mở, trong đó ${t.scope.overdue} việc quá hạn và ${t.scope.dueWithin48h} việc sắp đến hạn trong 48 giờ.`
+      ? ` Trong phạm vi ${t.scopeLabel}: tổng cộng ${t.scope.open} việc đang mở, trong đó ${t.scope.overdue} việc đã quá hạn và ${t.scope.dueWithin48h} việc sắp đến hạn trong 48 giờ.`
       : "";
+
+    const totalMyDueSoon = myDue48.length + myDue7d.length;
+    const ketLuanSapDenHan =
+      totalMyDueSoon === 0
+        ? myOverdue.length > 0
+          ? `Bạn KHÔNG có công việc nào sắp đến hạn trong 7 ngày tới (0 việc). Tuy nhiên bạn đang có ${t.mine.overdue} việc ĐÃ QUÁ HẠN từ trước (nằm ở danh sách viecCuaBanDaQuaHan, không được gọi các việc quá hạn đó là việc sắp đến hạn).`
+          : "Bạn không có công việc nào sắp đến hạn trong 7 ngày tới và cũng không có việc quá hạn."
+        : `Bạn có ${myDue48.length} việc sắp đến hạn trong 48 giờ tới và ${myDue7d.length} việc đến hạn trong 7 ngày tới.`;
+
+    const unitExtras = includeUnit
+      ? [...t.overdue.filter((i) => !i.isMine), ...t.dueWithin48h.filter((i) => !i.isMine)].slice(0, 5).map(compactTask)
+      : undefined;
+
     snapshot.tasks = {
-      summary: `${mineLine}${scopeLine} (Các danh sách bên dưới chỉ là ví dụ; mine: true là việc của bạn, mine: false là việc của người khác.)`,
-      overdue: t.overdue.slice(0, 5).map(compactTask),
-      dueWithin48h: t.dueWithin48h.slice(0, 5).map(compactTask),
-      dueWithin7d: t.dueWithin7d.slice(0, 4).map(compactTask),
-      blocked: t.blocked.slice(0, 3).map(compactTask),
-      inReview: t.inReview.slice(0, 3).map(compactTask),
+      summary: `${mineLine}${scopeLine}`,
+      ketLuanSapDenHan,
+      viecCuaBanSapDenHan48Gio: myDue48.slice(0, 5).map(compactTask),
+      viecCuaBanSapDenHan7Ngay: myDue7d.slice(0, 4).map(compactTask),
+      viecCuaBanDaQuaHan: myOverdue.slice(0, 5).map(compactTask),
+      viecDangBiChan: t.blocked.filter((i) => includeUnit || i.isMine).slice(0, 3).map(compactTask),
+      viecDangChoDuyet: t.inReview.filter((i) => includeUnit || i.isMine).slice(0, 3).map(compactTask),
+      ...(unitExtras && unitExtras.length > 0 ? { viecKhacTrongDonVi: unitExtras } : {}),
     };
   }
 
   if (input.rooms) {
     const r = input.rooms;
+    const topFree = r.freeRooms
+      .slice(0, 4)
+      .map((room) => `${room.name} (${room.capacity} chỗ${room.requiresApproval ? ", cần duyệt" : ""})`);
+    if (r.freeRooms.length > 4) {
+      topFree.push(`và ${r.freeRooms.length - 4} phòng trống khác`);
+    }
     snapshot.rooms = {
-      window: r.windowLabel,
-      totalRooms: r.totalRooms,
-      freeCount: r.freeRooms.length,
-      free: r.freeRooms.slice(0, 8).map((room) => `${room.name} (${room.capacity} chỗ${room.requiresApproval ? ", cần duyệt" : ""})`),
-      matched: r.matchedRooms.slice(0, 3).map((room) => ({
-        name: room.name,
-        capacity: room.capacity,
-        freeInWindow: room.isFreeInWindow,
-        conflicts: room.conflictsInWindow.slice(0, 3).map((c) => `${c.timeRange} ${cut(c.title, 40)}`),
-        freeSlotsToday: room.freeSlotsToday.slice(0, 5).map((s) => s.label),
+      khungGio: r.windowLabel,
+      ketLuanPhongTrong:
+        r.freeRooms.length > 0
+          ? `Có tổng cộng ${r.freeRooms.length} phòng họp đang trống vào khung ${r.windowLabel}.`
+          : `Không có phòng họp nào trống vào khung ${r.windowLabel}.`,
+      tongSoPhong: r.totalRooms,
+      soPhongTrong: r.freeRooms.length,
+      danhSachPhongTrong: topFree,
+      phongKhopTen: r.matchedRooms.slice(0, 3).map((room) => ({
+        tenPhong: room.name,
+        sucChua: room.capacity,
+        trongKhungGioNay: room.isFreeInWindow,
+        lichTrung: room.conflictsInWindow.slice(0, 3).map((c) => `${c.timeRange} ${cut(c.title, 40)}`),
+        khungGioTrongTrongNgay: room.freeSlotsToday.slice(0, 5).map((s) => s.label),
       })),
-      busySample: r.busyRooms.slice(0, 4).map((room) => ({
-        name: room.name,
-        conflicts: room.conflictsInWindow.slice(0, 2).map((c) => c.timeRange),
+      mauPhongDangBan: r.busyRooms.slice(0, 4).map((room) => ({
+        tenPhong: room.name,
+        lichTrung: room.conflictsInWindow.slice(0, 2).map((c) => c.timeRange),
       })),
     };
   }
@@ -145,49 +256,79 @@ export function buildCompactContextSnapshot(input: {
   if (input.equipment) {
     const e = input.equipment;
     snapshot.equipment = {
-      window: e.windowLabel,
-      totalMachines: e.totalMachines,
-      availableCount: e.availableMachines.length,
-      available: e.availableMachines.slice(0, 8).map((m) => ({
-        name: cut(m.name, 60),
-        location: cut(m.location, 40),
-        trained: m.hasUserTraining,
+      khungGio: e.windowLabel,
+      tongQuan: `Có ${e.availableMachines.length} trên tổng số ${e.totalMachines} thiết bị thí nghiệm đang rảnh vào khung ${e.windowLabel}.`,
+      nhomMayRanhTheoPhong: groupMachinesByLocation(e.availableMachines),
+      danhSachMayRanhMau:
+        e.matchedMachines.length > 0
+          ? []
+          : e.availableMachines.slice(0, 3).map((m) => ({
+              tenMay: cut(m.name, 55),
+              viTri: cut(m.location, 35),
+              daTapHuan: m.hasUserTraining,
+            })),
+      mayKhopTen: e.matchedMachines.slice(0, 3).map((m) => ({
+        tenMay: cut(m.name, 55),
+        viTri: cut(m.location, 35),
+        ranhKhungGioNay: m.isFreeInWindow,
+        trangThai: m.dynamicLabel,
+        lyDoBan: m.conflictReason,
+        daTapHuan: m.hasUserTraining,
+        khungGioTrongTrongNgay: m.freeSlotsToday.slice(0, 5).map((s) => s.label),
       })),
-      matched: e.matchedMachines.slice(0, 3).map((m) => ({
-        name: cut(m.name, 60),
-        location: cut(m.location, 40),
-        freeInWindow: m.isFreeInWindow,
-        status: m.dynamicLabel,
-        reason: m.conflictReason,
-        trained: m.hasUserTraining,
-        freeSlotsToday: m.freeSlotsToday.slice(0, 5).map((s) => s.label),
-      })),
-      busySample: e.busyOrDownMachines.slice(0, 4).map((m) => ({
-        name: cut(m.name, 60),
-        reason: m.conflictReason || m.dynamicLabel,
+      mauMayDangBanHoacBaoTri: e.busyOrDownMachines.slice(0, 4).map((m) => ({
+        tenMay: cut(m.name, 55),
+        lyDo: m.conflictReason || m.dynamicLabel,
       })),
     };
   }
 
   if (input.account) {
     const a = input.account;
-    snapshot.account = {
-      events: a.upcomingEvents.slice(0, 6).map((ev) => ({
-        title: cut(ev.title, 70),
-        time: ev.timeRange,
-        date: ev.dateLabel,
-        room: ev.roomName,
-      })),
-      bookings: a.upcomingBookings.slice(0, 4).map((b) => ({
-        machine: cut(b.machineName, 60),
-        time: b.timeRange,
-        date: b.dateLabel,
-        status: b.status,
-      })),
-      unreadNotifications: a.unreadNotificationCount,
-      latestNotifications: a.unreadNotifications.slice(0, 3).map((n) => cut(n.content, 110)),
-      pvc: a.pvcSummary,
-    };
+    const wantEvents = opts.includeEvents ?? true;
+    const wantBookings = opts.includeBookings ?? true;
+    const wantNotifications = opts.includeNotifications ?? true;
+    const wantPvcd = opts.includePvcd ?? true;
+    const targetDayShort = opts.targetDateLabel || cleanDateRef;
+
+    if (wantEvents) {
+      const mapped = a.upcomingEvents.slice(0, 6).map((ev) => ({
+        tieuDe: cut(ev.title, 70),
+        gio: ev.timeRange,
+        ngay: ev.dateLabel,
+        phong: ev.roomName,
+      }));
+      snapshot.lichHop = {
+        ngayDangHoi: targetDayShort,
+        cuocHopTrongNgayDangHoi: mapped.filter((ev) => ev.ngay === targetDayShort),
+        cuocHop7NgayToi: mapped,
+      };
+    }
+
+    if (wantBookings && a.upcomingBookings.length > 0) {
+      snapshot.lichDatMayCaNhan = a.upcomingBookings.slice(0, 4).map((b) => ({
+        tenMay: cut(b.machineName, 60),
+        gio: b.timeRange,
+        ngay: b.dateLabel,
+        trangThai: b.status === "active" ? "Đang sử dụng" : "Đã đặt lịch",
+      }));
+    }
+
+    if (wantNotifications) {
+      snapshot.thongBaoChuaDoc = {
+        soLuongChuaDoc: a.unreadNotificationCount,
+        moiNhat: a.unreadNotifications.slice(0, 3).map((n) => cut(n.content, 110)),
+      };
+    }
+
+    if (wantPvcd) {
+      snapshot.gioChuanPVCD = {
+        tongGioTinChiDaDuyet: a.pvcSummary.approvedHours,
+        soMinhChungDaDuyet: a.pvcSummary.approvedCount,
+        soMinhChungChoDuyet: a.pvcSummary.pendingCount,
+        ketLuanChuan: `Hiện tại bạn đã tích lũy được ${a.pvcSummary.approvedHours} giờ chuẩn PVCD đã duyệt (${a.pvcSummary.approvedCount} hoạt động đã duyệt, ${a.pvcSummary.pendingCount} hoạt động đang chờ duyệt).`,
+      };
+    }
   }
 
   return snapshot;
@@ -195,33 +336,32 @@ export function buildCompactContextSnapshot(input: {
 
 type Reducer = (s: CompactContextSnapshot) => void;
 
-// Ordered from least to most important information to drop.
+// Ordered from least to most important information to drop when fitting small model context.
 const REDUCERS: Reducer[] = [
-  (s) => { if (s.tasks) delete s.tasks.inReview; },
-  (s) => { if (s.rooms) delete s.rooms.busySample; },
-  (s) => { if (s.equipment) delete s.equipment.busySample; },
-  (s) => { if (s.tasks) delete s.tasks.dueWithin7d; },
+  (s) => { if (s.tasks) delete s.tasks.viecDangChoDuyet; },
+  (s) => { if (s.rooms) delete s.rooms.mauPhongDangBan; },
+  (s) => { if (s.equipment) delete s.equipment.mauMayDangBanHoacBaoTri; },
+  (s) => { if (s.tasks) delete s.tasks.viecCuaBanSapDenHan7Ngay; },
   (s) => {
-    if (s.account) {
-      s.account.events = s.account.events.slice(0, 3);
-      s.account.bookings = s.account.bookings.slice(0, 2);
-      s.account.latestNotifications = s.account.latestNotifications.slice(0, 1);
-    }
+    if (s.lichHop) s.lichHop.cuocHop7NgayToi = s.lichHop.cuocHop7NgayToi.slice(0, 3);
+    if (s.lichDatMayCaNhan) s.lichDatMayCaNhan = s.lichDatMayCaNhan.slice(0, 2);
+    if (s.thongBaoChuaDoc) s.thongBaoChuaDoc.moiNhat = s.thongBaoChuaDoc.moiNhat.slice(0, 1);
   },
   (s) => {
-    if (s.rooms) s.rooms.free = s.rooms.free.slice(0, 5);
-    if (s.equipment) s.equipment.available = s.equipment.available.slice(0, 5);
+    if (s.rooms) s.rooms.danhSachPhongTrong = s.rooms.danhSachPhongTrong.slice(0, 5);
+    if (s.equipment) s.equipment.danhSachMayRanhMau = s.equipment.danhSachMayRanhMau.slice(0, 3);
   },
-  (s) => { if (s.tasks) delete s.tasks.blocked; },
+  (s) => { if (s.tasks) delete s.tasks.viecDangBiChan; },
   (s) => {
     if (s.tasks) {
-      s.tasks.overdue = s.tasks.overdue.slice(0, 3);
-      s.tasks.dueWithin48h = s.tasks.dueWithin48h.slice(0, 3);
+      s.tasks.viecCuaBanDaQuaHan = s.tasks.viecCuaBanDaQuaHan.slice(0, 3);
+      s.tasks.viecCuaBanSapDenHan48Gio = s.tasks.viecCuaBanSapDenHan48Gio.slice(0, 3);
+      if (s.tasks.viecKhacTrongDonVi) s.tasks.viecKhacTrongDonVi = s.tasks.viecKhacTrongDonVi.slice(0, 3);
     }
   },
   (s) => {
-    if (s.rooms) s.rooms.matched = s.rooms.matched.slice(0, 1);
-    if (s.equipment) s.equipment.matched = s.equipment.matched.slice(0, 1);
+    if (s.rooms) s.rooms.phongKhopTen = s.rooms.phongKhopTen.slice(0, 1);
+    if (s.equipment) s.equipment.mayKhopTen = s.equipment.mayKhopTen.slice(0, 1);
   },
 ];
 

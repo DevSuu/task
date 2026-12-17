@@ -62,7 +62,7 @@ describe("ai-chat compact context snapshot", () => {
     expect(fitted.trimmed).toBe(true);
     expect(fitted.snapshot.tasks?.summary).toContain("20 việc đang mở");
     expect(fitted.snapshot.tasks?.summary).toContain("tổng cộng 340 việc đang mở");
-    expect(fitted.snapshot.tasks?.overdue.length).toBeGreaterThan(0);
+    expect(fitted.snapshot.tasks?.viecCuaBanDaQuaHan.length).toBeGreaterThan(0);
     // Internal ids must never be sent to the model
     expect(fitted.json).not.toContain("task-1");
   });
