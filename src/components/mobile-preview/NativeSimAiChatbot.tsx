@@ -518,7 +518,7 @@ export function NativeSimAiChatbot({
                   <ShieldCheck size={11} /> Chỉ đọc • An toàn
                 </span>
                 <span style={{ fontSize: 10, color: llmStatus.configured ? "#34d399" : "#fbbf24", fontWeight: 700 }}>
-                  {llmStatus.configured ? `9Router: ${llmStatus.model}` : "Chờ Key 9Router (Dữ liệu thật)"}
+                  {llmStatus.configured ? `AI: ${llmStatus.model}` : "AI chưa kết nối (trả lời từ dữ liệu)"}
                 </span>
               </div>
             </div>

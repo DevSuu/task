@@ -54,6 +54,10 @@ services:
       AI_CHAT_BASE_URL: ${AI_CHAT_BASE_URL:-http://host.docker.internal:20128/v1}
       AI_CHAT_MODEL: ${AI_CHAT_MODEL:-muse}
       AI_CHAT_API_KEY: ${AI_CHAT_API_KEY:-}
+      AI_CHAT_TIMEOUT_MS: ${AI_CHAT_TIMEOUT_MS:-42000}
+      AI_CHAT_MAX_TOKENS: ${AI_CHAT_MAX_TOKENS:-800}
+      AI_CHAT_MAX_CONTEXT_CHARS: ${AI_CHAT_MAX_CONTEXT_CHARS:-7000}
+      AI_CHAT_JSON_MODE: ${AI_CHAT_JSON_MODE:-true}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

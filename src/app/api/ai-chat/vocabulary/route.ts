@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { resolveAiConfig } from "@/lib/ai-chat/nine-router-client";
+import { checkLlmReachable, isLlmConfigured, resolveAiConfig } from "@/lib/ai-chat/llm-client";
 import { getVocabularyForUser } from "@/lib/ai-chat/readonly-queries";
 
 export async function GET(request: Request) {
@@ -10,14 +10,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
 
-    const [contextualStrings, cfg] = await Promise.all([
+    const cfg = resolveAiConfig();
+    const [contextualStrings, llmReachable] = await Promise.all([
       getVocabularyForUser(user.id),
-      Promise.resolve(resolveAiConfig()),
+      checkLlmReachable(cfg),
     ]);
 
     return NextResponse.json({
       contextualStrings,
-      llmConfigured: Boolean(cfg.apiKey),
+      // Kept for backward compatibility with iOS 2.1.0: "configured" now also means "reachable".
+      llmConfigured: isLlmConfigured(cfg) && llmReachable,
+      llmReachable,
       model: cfg.model,
     });
   } catch (error) {

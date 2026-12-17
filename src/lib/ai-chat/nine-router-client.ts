@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
 import type { Profile } from "@/lib/types";
+import { buildCompactContextSnapshot, fitSnapshotToBudget } from "./context-snapshot";
+import {
+  callChatCompletion,
+  checkLlmReachable,
+  containsCjk,
+  isLlmConfigured,
+  resolveAiConfig,
+  type LlmChatMessage,
+} from "./llm-client";
 import {
   getAvailableEquipmentBriefing,
   getFreeRoomsBriefing,
@@ -21,34 +29,19 @@ import {
   stripThinkingAndCleanRawReply,
 } from "./vietnam-date-parser";
 
-export interface AiRouterConfig {
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-}
+export { resolveAiConfig } from "./llm-client";
 
-export function resolveAiConfig(): AiRouterConfig {
-  let rawBase = (process.env.AI_CHAT_BASE_URL || "http://localhost:20128/v1").trim();
-  const model = (process.env.AI_CHAT_MODEL || "muse").trim() || "muse";
-  const apiKey = (process.env.AI_CHAT_API_KEY || "").trim();
-
-  try {
-    if (fs.existsSync("/.dockerenv")) {
-      const parsed = new URL(rawBase);
-      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-        parsed.hostname = "host.docker.internal";
-        rawBase = parsed.toString();
-      }
-    }
-  } catch {
-    // Keep rawBase if invalid URL string
-  }
-
-  return {
-    baseUrl: rawBase.replace(/\/+$/, ""),
-    model,
-    apiKey,
-  };
+export function buildSystemPrompt(mode: AiChatMode): string {
+  return [
+    "Bạn là Trợ lý AI hỏi-đáp của hệ thống UTT-Smart (Trường Đại học Công nghệ Giao thông Vận tải).",
+    "QUY TẮC BẮT BUỘC:",
+    "1. CHỈ ĐỌC: Chỉ trả lời dựa trên dữ liệu JSON được cung cấp. Không bao giờ nói đã tạo, sửa, xoá, đặt phòng hay đặt máy. Nếu người dùng yêu cầu thao tác, hãy nói bạn đang ở chế độ hỏi đáp chỉ đọc và hướng dẫn mở tab Công việc / Lịch & Phòng / Thiết bị.",
+    "2. CHÍNH XÁC: Chỉ nêu tên công việc, người phụ trách, phòng, thiết bị, giờ giấc có trong dữ liệu (giờ Việt Nam GMT+7). Không bịa. Nếu dữ liệu không có, nói rõ là không có.",
+    "3. GIỌNG NÓI: Câu hỏi có thể bị nhận diện giọng nói nghe nhầm (ví dụ 'đến hạng' là 'đến hạn', 'phòng chống' là 'phòng trống', 'bê ba không hai' là 'P.302'). Hãy đối chiếu với tên chuẩn trong dữ liệu.",
+    "4. NGÔN NGỮ: Luôn trả lời hoàn toàn bằng tiếng Việt có dấu. Không dùng tiếng Trung, chữ Hán hay tiếng Anh.",
+    `5. CHẾ ĐỘ: ${mode === "speech" ? "hội thoại giọng nói, trả lời ngắn gọn (tối đa khoảng 5 câu)" : "chat văn bản"}.`,
+    '6. ĐẦU RA: Chỉ trả về một JSON object hợp lệ: {"displayText": "...", "spokenText": "..."}. "displayText" là nội dung hiển thị (có thể xuống dòng). "spokenText" là văn nói tự nhiên để đọc lên loa, không có ký tự *, #, _, gạch đầu dòng, đọc giờ kiểu "14 giờ đến 16 giờ".',
+  ].join("\n");
 }
 
 interface DetectedIntents {
@@ -497,116 +490,60 @@ export async function answerReadOnlyQuestion(params: {
   let displayText = deterministic.displayText;
   let spokenText = deterministic.spokenText;
   let providerMode: "llm" | "local_fallback" = "local_fallback";
-  let modelName = cfg.apiKey ? cfg.model : "UTT Local Briefing (Chờ Key 9Router)";
+  let modelName = "UTT Dữ liệu trực tiếp (AI chưa cấu hình)";
 
-  if (cfg.apiKey) {
-    const contextSnapshot = {
-      nowVietnam: `${formatViTimeHHMM(now)} ngày ${formatViDateShort(now)}`,
-      user: {
-        fullName: params.user.fullName,
-        role: params.user.role,
-        department: params.user.department,
-      },
-      parsedRequestedWindow: {
-        date: timeWin.dateStr,
-        label: timeWin.labelVi,
-        minCapacity: timeWin.minCapacity ?? null,
-      },
-      tasksBriefing: tasks
-        ? {
-            note:
-              "mine = việc người dùng tạo hoặc được giao trực tiếp; scope = toàn bộ việc họ được xem (scopeLabel). Khi nói 'việc của bạn' chỉ dùng số liệu mine. Các danh sách bên dưới chỉ là mẫu, số đếm chính xác nằm trong mine/scope.",
-            mine: tasks.mine,
-            scope: tasks.scope,
-            scopeLabel: tasks.scopeLabel,
-            hasWiderScope: tasks.hasWiderScope,
-            overdue: tasks.overdue.slice(0, 8),
-            dueWithin48h: tasks.dueWithin48h.slice(0, 8),
-            dueWithin7d: tasks.dueWithin7d.slice(0, 8),
-            blocked: tasks.blocked.slice(0, 6),
-            inReview: tasks.inReview.slice(0, 5),
-          }
-        : undefined,
-      roomsBriefing: rooms
-        ? {
-            windowLabel: rooms.windowLabel,
-            totalRooms: rooms.totalRooms,
-            freeRooms: rooms.freeRooms.slice(0, 12),
-            matchedRooms: rooms.matchedRooms.slice(0, 4),
-            busyRoomsSample: rooms.busyRooms.slice(0, 6),
-          }
-        : undefined,
-      equipmentBriefing: equipment
-        ? {
-            windowLabel: equipment.windowLabel,
-            totalMachines: equipment.totalMachines,
-            availableMachines: equipment.availableMachines.slice(0, 12),
-            matchedMachines: equipment.matchedMachines.slice(0, 5),
-            busyOrDownSample: equipment.busyOrDownMachines.slice(0, 6),
-          }
-        : undefined,
-      scheduleAndAccount: account ?? undefined,
-    };
+  if (isLlmConfigured(cfg)) {
+    modelName = "UTT Dữ liệu trực tiếp (AI chưa kết nối được)";
+    const reachable = await checkLlmReachable(cfg);
 
-    const systemPrompt = [
-      "Bạn là Trợ lý AI hỏi-đáp thông minh của hệ thống UTT-Smart (Trường Đại học Công nghệ Giao thông Vận tải).",
-      "QUY TẮC BẮT BUỘC:",
-      "1. CHỈ ĐỌC 100%: Bạn CHỈ trả lời câu hỏi, tổng hợp báo cáo và tra cứu dựa trên dữ liệu JSON thời gian thực được cung cấp. Tuyệt đối KHÔNG khẳng định đã tạo việc, sửa dữ liệu hay đặt phòng/đặt máy. Nếu người dùng yêu cầu tạo/đặt/sửa/xoá, hãy trả lời lịch sự rằng bạn đang ở chế độ Hỏi Đáp An Toàn (chỉ đọc) và hướng dẫn người dùng mở tab Công việc / Lịch & Phòng / Thiết bị để thao tác.",
-      "2. CHÍNH XÁC TUYỆT ĐỐI: Chỉ nêu tên công việc, người phụ trách, phòng họp, thiết bị, giờ giấc có thật trong dữ liệu đính kèm (múi giờ Việt Nam GMT+7). Không bịa thêm thông tin.",
-      "3. CHỐNG LỖI NGHE NHẦM GIỌNG NÓI (STT): Câu hỏi có thể đến từ nhận diện giọng nói tiếng Việt nên có thể lệch dấu hoặc đồng âm (vd: 'đến hạng' -> 'đến hạn', 'phòng chống' -> 'phòng trống', 'bê ba không hai' -> 'P.302'). Hãy tự đối chiếu với tên chuẩn trong dữ liệu để hiểu đúng ý người dùng.",
-      `4. CHẾ ĐỘ HIỆN TẠI: ${params.mode === "speech" ? "HỘI THOẠI GIỌNG NÓI (Speech-to-Speech)" : "CHAT VĂN BẢN (Text-to-Text)"}.`,
-      '5. ĐỊNH DẠNG ĐẦU RA: Trả về duy nhất một JSON object hợp lệ có 2 trường: {"displayText": "...", "spokenText": "..."}. Trong đó "spokenText" là văn nói tiếng Việt tự nhiên, súc tích để đọc lên loa (KHÔNG chứa ký tự Markdown như *, #, _, gạch đầu dòng; đọc giờ kiểu "14 giờ đến 16 giờ").',
-    ].join("\n");
-
-    const trimmedHistory = params.history.slice(-6).map((h) => ({
-      role: h.role,
-      content: h.content.slice(0, 800),
-    }));
-
-    try {
-      const response = await fetch(`${cfg.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${cfg.apiKey}`,
+    if (reachable) {
+      const compact = buildCompactContextSnapshot({
+        nowLabel: `${formatViTimeHHMM(now)} ngày ${formatViDateShort(now)}`,
+        user: {
+          fullName: params.user.fullName,
+          role: params.user.role,
+          department: params.user.department,
         },
-        body: JSON.stringify({
-          model: cfg.model,
-          temperature: 0.25,
-          messages: [
-            { role: "system", content: systemPrompt },
-            ...trimmedHistory,
-            {
-              role: "user",
-              content: `Câu hỏi của ${params.user.fullName}: "${params.message}"\n\nDữ liệu tài khoản & hệ thống hiện tại:\n${JSON.stringify(contextSnapshot)}`,
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(42_000),
+        window: { date: timeWin.dateStr, label: timeWin.labelVi, minCapacity: timeWin.minCapacity },
+        tasks,
+        rooms,
+        equipment,
+        account,
       });
+      const { json: contextJson } = fitSnapshotToBudget(compact, cfg.maxContextChars);
 
-      if (response.ok) {
-        const json = (await response.json()) as {
-          model?: string;
-          choices?: Array<{ message?: { content?: string | null } }>;
-        };
-        const raw = json.choices?.[0]?.message?.content;
-        if (typeof raw === "string" && raw.trim().length > 0) {
-          const parsed = parseLlmJsonOrText(raw);
-          if (parsed.displayText) {
-            displayText = parsed.displayText;
-            spokenText = parsed.spokenText;
-            providerMode = "llm";
-            modelName = json.model || cfg.model;
-          }
+      const trimmedHistory: LlmChatMessage[] = params.history.slice(-4).map((h) => ({
+        role: h.role,
+        content: h.content.slice(0, 600),
+      }));
+
+      try {
+        const result = await callChatCompletion(cfg, [
+          { role: "system", content: buildSystemPrompt(params.mode) },
+          ...trimmedHistory,
+          {
+            role: "user",
+            content: `Câu hỏi của ${params.user.fullName}: "${params.message}"\n\nDữ liệu tài khoản & hệ thống hiện tại (JSON):\n${contextJson}`,
+          },
+        ]);
+        const parsed = parseLlmJsonOrText(result.content);
+        if (parsed.displayText && !containsCjk(parsed.displayText) && !containsCjk(parsed.spokenText)) {
+          displayText = parsed.displayText;
+          spokenText = parsed.spokenText;
+          providerMode = "llm";
+          modelName = result.model;
+        } else if (parsed.displayText) {
+          console.warn("[ai-chat] AI answer contained non-Vietnamese CJK text; using local data answer instead.");
         }
-      } else {
-        console.warn(`[ai-chat] 9Router returned HTTP ${response.status}; falling back to local briefing.`);
+      } catch (error) {
+        console.warn(
+          "[ai-chat] AI request failed; falling back to local data answer:",
+          error instanceof Error ? error.message : error
+        );
       }
-    } catch (error) {
-      console.warn("[ai-chat] Failed to reach 9Router; falling back to local briefing:", error);
     }
   }
+
 
   return {
     replyId: randomUUID(),

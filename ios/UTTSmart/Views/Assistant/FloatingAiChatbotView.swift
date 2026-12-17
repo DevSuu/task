@@ -309,7 +309,7 @@ struct AiChatbotSheetView: View {
             Image(systemName: "shield.lefthalf.filled")
                 .font(.caption)
                 .foregroundColor(AppTheme.info)
-            Text(llmConfigured ? "9Router: \(configuredModel)" : "Dữ liệu trực tiếp (Chờ Key 9Router)")
+            Text(llmConfigured ? "AI: \(configuredModel)" : "AI chưa kết nối (trả lời từ dữ liệu)")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(llmConfigured ? AppTheme.success : AppTheme.warning)
                 .lineLimit(1)
