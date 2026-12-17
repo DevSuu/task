@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Profile } from "@/lib/types";
+import { detectMutationIntent, enforceReadOnlyAnswer, parseLlmAnswer } from "./answer-guard";
 import { buildCompactContextSnapshot, fitSnapshotToBudget } from "./context-snapshot";
+import { buildMutationReminder, buildSystemPrompt } from "./prompt";
 import {
   callChatCompletion,
   checkLlmReachable,
@@ -26,23 +28,11 @@ import {
   formatViTimeHHMM,
   normalizeViText,
   sanitizeForSpeech,
-  stripThinkingAndCleanRawReply,
 } from "./vietnam-date-parser";
 
 export { resolveAiConfig } from "./llm-client";
 
-export function buildSystemPrompt(mode: AiChatMode): string {
-  return [
-    "Bạn là Trợ lý AI hỏi-đáp của hệ thống UTT-Smart (Trường Đại học Công nghệ Giao thông Vận tải).",
-    "QUY TẮC BẮT BUỘC:",
-    "1. CHỈ ĐỌC: Chỉ trả lời dựa trên dữ liệu JSON được cung cấp. Không bao giờ nói đã tạo, sửa, xoá, đặt phòng hay đặt máy. Nếu người dùng yêu cầu thao tác, hãy nói bạn đang ở chế độ hỏi đáp chỉ đọc và hướng dẫn mở tab Công việc / Lịch & Phòng / Thiết bị.",
-    "2. CHÍNH XÁC: Chỉ nêu tên công việc, người phụ trách, phòng, thiết bị, giờ giấc có trong dữ liệu (giờ Việt Nam GMT+7). Không bịa. Nếu dữ liệu không có, nói rõ là không có.",
-    "3. GIỌNG NÓI: Câu hỏi có thể bị nhận diện giọng nói nghe nhầm (ví dụ 'đến hạng' là 'đến hạn', 'phòng chống' là 'phòng trống', 'bê ba không hai' là 'P.302'). Hãy đối chiếu với tên chuẩn trong dữ liệu.",
-    "4. NGÔN NGỮ: Luôn trả lời hoàn toàn bằng tiếng Việt có dấu. Không dùng tiếng Trung, chữ Hán hay tiếng Anh.",
-    `5. CHẾ ĐỘ: ${mode === "speech" ? "hội thoại giọng nói, trả lời ngắn gọn (tối đa khoảng 5 câu)" : "chat văn bản"}.`,
-    '6. ĐẦU RA: Chỉ trả về một JSON object hợp lệ: {"displayText": "...", "spokenText": "..."}. "displayText" là nội dung hiển thị (có thể xuống dòng). "spokenText" là văn nói tự nhiên để đọc lên loa, không có ký tự *, #, _, gạch đầu dòng, đọc giờ kiểu "14 giờ đến 16 giờ".',
-  ].join("\n");
-}
+export { buildSystemPrompt } from "./prompt";
 
 interface DetectedIntents {
   tasks: boolean;
@@ -397,38 +387,6 @@ function buildDeterministicVietnameseAnswer(params: {
   return { displayText, spokenText };
 }
 
-function parseLlmJsonOrText(rawContent: string): { displayText: string; spokenText: string } {
-  const cleaned = stripThinkingAndCleanRawReply(rawContent);
-  const fencedMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const jsonCandidate = fencedMatch ? fencedMatch[1].trim() : cleaned;
-
-  const firstBrace = jsonCandidate.indexOf("{");
-  const lastBrace = jsonCandidate.lastIndexOf("}");
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    try {
-      const parsed = JSON.parse(jsonCandidate.slice(firstBrace, lastBrace + 1)) as {
-        displayText?: unknown;
-        spokenText?: unknown;
-      };
-      if (typeof parsed.displayText === "string" && parsed.displayText.trim().length > 0) {
-        const displayText = parsed.displayText.trim();
-        const spokenText =
-          typeof parsed.spokenText === "string" && parsed.spokenText.trim().length > 0
-            ? sanitizeForSpeech(parsed.spokenText)
-            : sanitizeForSpeech(displayText);
-        return { displayText, spokenText };
-      }
-    } catch {
-      // Fall through to plain text handling
-    }
-  }
-
-  return {
-    displayText: cleaned,
-    spokenText: sanitizeForSpeech(cleaned),
-  };
-}
-
 export async function answerReadOnlyQuestion(params: {
   user: Profile;
   message: string;
@@ -439,6 +397,7 @@ export async function answerReadOnlyQuestion(params: {
   const cfg = resolveAiConfig();
   const timeWin = extractVietnamTimeWindow(params.message, now);
   const intents = detectIntents(params.message, params.history);
+  const mutationIntent = detectMutationIntent(params.message);
 
   const [tasks, rooms, equipment, account] = await Promise.all([
     intents.tasks ? getTasksBriefingForUser(params.user.id, now) : Promise.resolve(null),
@@ -523,10 +482,12 @@ export async function answerReadOnlyQuestion(params: {
           ...trimmedHistory,
           {
             role: "user",
-            content: `Câu hỏi của ${params.user.fullName}: "${params.message}"\n\nDữ liệu tài khoản & hệ thống hiện tại (JSON):\n${contextJson}`,
+            content: `Câu hỏi của ${params.user.fullName}: "${params.message}"\n\n${
+              mutationIntent ? `${buildMutationReminder()}\n\n` : ""
+            }Dữ liệu tài khoản & hệ thống hiện tại (JSON):\n${contextJson}`,
           },
         ]);
-        const parsed = parseLlmJsonOrText(result.content);
+        const parsed = parseLlmAnswer(result.content);
         if (parsed.displayText && !containsCjk(parsed.displayText) && !containsCjk(parsed.spokenText)) {
           displayText = parsed.displayText;
           spokenText = parsed.spokenText;
@@ -544,11 +505,13 @@ export async function answerReadOnlyQuestion(params: {
     }
   }
 
+  // Final read-only safety net for both AI and local answers
+  const guarded = enforceReadOnlyAnswer({ displayText, spokenText }, mutationIntent);
 
   return {
     replyId: randomUUID(),
-    displayText,
-    spokenText,
+    displayText: guarded.displayText,
+    spokenText: guarded.spokenText,
     cards,
     suggestions,
     providerMode,

@@ -26,10 +26,7 @@ export interface CompactContextSnapshot {
   user: { fullName: string; role: string; department: string };
   requestedWindow: { date: string; label: string; minCapacity: number | null };
   tasks?: {
-    note: string;
-    mine: TasksBriefing["mine"];
-    scope: TasksBriefing["scope"];
-    scopeLabel: string;
+    summary: string;
     overdue: CompactTask[];
     dueWithin48h: CompactTask[];
     dueWithin7d?: CompactTask[];
@@ -110,11 +107,12 @@ export function buildCompactContextSnapshot(input: {
 
   if (input.tasks) {
     const t = input.tasks;
+    const mineLine = `Việc của riêng bạn: ${t.mine.open} việc đang mở, trong đó ${t.mine.overdue} việc quá hạn và ${t.mine.dueWithin48h} việc sắp đến hạn trong 48 giờ.`;
+    const scopeLine = t.hasWiderScope
+      ? ` Trong phạm vi ${t.scopeLabel}: tổng cộng ${t.scope.open} việc đang mở, trong đó ${t.scope.overdue} việc quá hạn và ${t.scope.dueWithin48h} việc sắp đến hạn trong 48 giờ.`
+      : "";
     snapshot.tasks = {
-      note: "mine = việc người dùng tạo hoặc được giao; scope = mọi việc họ được xem (scopeLabel). 'Việc của bạn' chỉ dùng số mine. Danh sách chỉ là mẫu, số đếm chính xác ở mine/scope.",
-      mine: t.mine,
-      scope: t.scope,
-      scopeLabel: t.scopeLabel,
+      summary: `${mineLine}${scopeLine} (Các danh sách bên dưới chỉ là ví dụ; mine: true là việc của bạn, mine: false là việc của người khác.)`,
       overdue: t.overdue.slice(0, 5).map(compactTask),
       dueWithin48h: t.dueWithin48h.slice(0, 5).map(compactTask),
       dueWithin7d: t.dueWithin7d.slice(0, 4).map(compactTask),

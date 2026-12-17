@@ -60,8 +60,8 @@ describe("ai-chat compact context snapshot", () => {
     const fitted = fitSnapshotToBudget(snapshot, 3000);
     expect(fitted.json.length).toBeLessThanOrEqual(3000);
     expect(fitted.trimmed).toBe(true);
-    expect(fitted.snapshot.tasks?.mine.open).toBe(20);
-    expect(fitted.snapshot.tasks?.scope.open).toBe(340);
+    expect(fitted.snapshot.tasks?.summary).toContain("20 việc đang mở");
+    expect(fitted.snapshot.tasks?.summary).toContain("tổng cộng 340 việc đang mở");
     expect(fitted.snapshot.tasks?.overdue.length).toBeGreaterThan(0);
     // Internal ids must never be sent to the model
     expect(fitted.json).not.toContain("task-1");

@@ -108,6 +108,8 @@ export function sanitizeForSpeech(text: string): string {
     .replace(/<[^>]+>/g, " ")
     .replace(/[*_`~#>]+/g, " ")
     .replace(/\b[a-z0-9]{20,}\b/gi, "") // Drop raw CUID/token hashes
+    .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, "$1 tháng $2 năm $3")
+    .replace(/\b(\d{1,2})\/(\d{1,2})\b/g, "$1 tháng $2")
     .replace(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/g, (_, h1, m1, h2, m2) => {
       const start = Number(m1) === 0 ? `${Number(h1)} giờ` : `${Number(h1)} giờ ${Number(m1)}`;
       const end = Number(m2) === 0 ? `${Number(h2)} giờ` : `${Number(h2)} giờ ${Number(m2)}`;
